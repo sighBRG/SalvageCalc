@@ -1,0 +1,25 @@
+<Bindings>
+    <Binding name="CLICK SalvageCalcDEActionBtn:LeftButton" header="SALVAGECALC" category="ADDONS">
+        <!-- Disenchant Next item in DE Queue -->
+    </Binding>
+    <Binding name="SALVAGECALC_TOGGLE_DEQUEUE" category="ADDONS">
+        if SalvageCalc and SalvageCalc.ToggleDEQueue then
+            SalvageCalc.ToggleDEQueue()
+        end
+    </Binding>
+    <Binding name="SALVAGECALC_TOGGLE_MAIN" category="ADDONS">
+        if SalvageCalc and SalvageCalc.ToggleMain then
+            SalvageCalc.ToggleMain()
+        end
+    </Binding>
+    <Binding name="SALVAGECALC_TOGGLE_BUYQUEUE" category="ADDONS">
+        if SalvageCalc and SalvageCalc.ToggleBuyQueue then
+            SalvageCalc.ToggleBuyQueue()
+        end
+    </Binding>
+    <Binding name="SALVAGECALC_TOGGLE_DASHBOARD" category="ADDONS">
+        if SalvageCalc and SalvageCalc.ToggleDashboard then
+            SalvageCalc.ToggleDashboard()
+        end
+    </Binding>
+</Bindings>
