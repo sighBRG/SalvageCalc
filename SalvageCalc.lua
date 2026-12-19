@@ -9,7 +9,7 @@ BINDING_NAME_SALVAGECALC_TOGGLE_MAIN = "Toggle SalvageCalc"
 BINDING_NAME_SALVAGECALC_TOGGLE_BUYQUEUE = "Toggle Buy Queue"
 BINDING_NAME_SALVAGECALC_TOGGLE_DASHBOARD = "Toggle Dashboard"
 
-local ADDON_VERSION = "1.5.2"
+local ADDON_VERSION = "1.5.3"
 local SESSION_TARGET = 200
 local AH_CUT_MULTIPLIER = 0.95
 local DEFAULT_SALVAGER_BONUS = 0.5
@@ -928,8 +928,15 @@ local function IsItemNonDisenchantable(itemLinkOrID, resolvedID, itemName, sellP
             return true
         end
         local cached = nonDETooltipState.cache[resolvedID]
-        if cached ~= nil then
-            return cached
+        if cached == true then
+            return true
+        end
+        if cached == false then
+            if itemName and nonDETooltipState.names[itemName] then
+                nonDETooltipState.cache[resolvedID] = true
+                return true
+            end
+            return false
         end
     end
 

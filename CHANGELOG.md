@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.5.3 (2026)
+- **Non-Disenchantable Cache Safety Net:**
+  - Hardened `IsItemNonDisenchantable()` so an exact match against known non-disenchantable item names (such as *Dreambough Wand*) overrides a cached `false` entry and corrects the cache immediately, preventing crafted wands from slipping into `Buy Queue` if an earlier lookup ran before item info was cached.
+
 ## v1.5.2 (2026)
 - **NEW — `Buy Queue` `Profit %` (ROI) Sort:**
   - Added **`Sort: Profit %`** to the `Buy Queue` sort button (now cycling **`Sort: Profit` → `Sort: Profit %` → `Sort: Price`**), sorting deals by ROI (`profit / buyoutPrice * 100`) with tie-breakers on raw profit, buyout price, and name.
