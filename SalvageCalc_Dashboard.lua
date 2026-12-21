@@ -1017,6 +1017,10 @@ local function CreateDashboardFrame()
     end)
     radarBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
+    if type(NS.CreateMainButton) == "function" then
+        NS.CreateMainButton(dashFrame, radarBtn, -4)
+    end
+
     -- Filter Bar
     dashRefs.rangeBtns = {}
     local ranges = {

@@ -1727,6 +1727,10 @@ local function CreateBuyQueueFrame()
     end)
     radarBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
+    if type(NS.CreateMainButton) == "function" then
+        NS.CreateMainButton(buyFrame, radarBtn, -4)
+    end
+
     local headerDiv = buyFrame:CreateTexture(nil, "ARTWORK")
     NS.SafeSetColorTexture(headerDiv, 0.35, 0.55, 0.78, 0.45)
     headerDiv:SetHeight(1)

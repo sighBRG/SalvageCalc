@@ -19,6 +19,8 @@
   - Automatically flags manipulated or outlier live AH essence prices (`>1.6x` off the `1 Greater <-> 3 Lesser` ratio) with a gold **`!`** icon and explanatory tooltip in **`Material Prices`**, the **Main Bracket Table**, and **`Bracket Radar`**.
 - **NEW — Discord / Guild Report in `Dashboard` `Export`:**
   - The **`Export`** modal is now **movable and resizable**, and includes a ready-to-copy 2-line **Discord / Guild summary** (highlighting DE count, spent, net profit, ROI %, and best bracket) right above the full CSV export.
+- **NEW — `Main` Quick-Nav Button on Every Window:**
+  - Added a compact **`Main`** header button across **`Buy Queue`**, **`DE Queue`**, **`Dashboard`**, **`Bracket Radar`**, **`Blacklist Manager`**, and **`Appearance`** to open or bring the main calculator to the front in one click.
 - **Bug Fix — `Inc. Rare` Valuation Fields:**
   - Exposed `hasAnyPrice`, `breakEven`, and `maxBuyout` directly from `BuildDisenchantTooltipModel()` for Uncommon, Rare, and Epic items (fixing **`Inc. Rare`** in `Buy Queue` as well as powering **`Bracket Radar`** and **`Craft Shuffle`**).
 

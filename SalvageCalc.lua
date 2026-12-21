@@ -5343,6 +5343,10 @@ local function CreateDEQueueFrame()
         end
     end)
 
+    if type(NS.CreateMainButton) == "function" then
+        NS.CreateMainButton(deFrame, dashHeaderBtn, -4)
+    end
+
     local headerDiv = deFrame:CreateTexture(nil, "ARTWORK")
     SafeSetColorTexture(headerDiv, 0.35, 0.55, 0.78, 0.45)
     headerDiv:SetHeight(1)
@@ -7178,6 +7182,29 @@ end
 NS.RefreshLivePrices = RefreshLivePrices
 NS.RefreshMainUI = RefreshAllUI
 NS.RefreshDEQueueUI = RefreshDEQueueUI
+NS.ToggleMainFrame = ToggleMainFrame
+NS.CreateMainButton = function(parent, anchorFrame, xOffset)
+    local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    btn:SetSize(46, 22)
+    btn:SetPoint("RIGHT", anchorFrame, "LEFT", xOffset or -4, 0)
+    btn:SetText("Main")
+    btn:SetScript("OnClick", function()
+        if type(NS.ToggleMainFrame) == "function" then
+            NS.ToggleMainFrame(true)
+        end
+    end)
+    btn:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Open Main Window (/sc)", 1, 0.82, 0)
+        GameTooltip:AddLine("Opens or brings the main SalvageCalc calculator to the front.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    return btn
+end
 NS.SetUIScale = SetWindowScale
 NS.SetWindowOpacity = SetWindowOpacity
 NS.MakeWindowResizable = function(frame, dbKey, minW, minH, maxW, maxH, onResizeCallback)

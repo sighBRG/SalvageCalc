@@ -372,6 +372,10 @@ local function CreateRadarFrame()
     end)
     radarRefs.sortBtn = sortBtn
 
+    if type(NS.CreateMainButton) == "function" then
+        NS.CreateMainButton(radarFrame, sortBtn, -4)
+    end
+
     radarRefs.filterBtns = {}
     local filters = {
         { id = "all", label = "All", w = 44 },
@@ -1086,6 +1090,10 @@ local function CreateBlacklistFrame()
 
     local closeBtn = CreateFrame("Button", nil, blFrame, "UIPanelCloseButton")
     closeBtn:SetPoint("TOPRIGHT", blFrame, "TOPRIGHT", -4, -4)
+
+    if type(NS.CreateMainButton) == "function" then
+        NS.CreateMainButton(blFrame, closeBtn, -4)
+    end
 
     local hint = blFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     hint:SetPoint("TOPLEFT", blFrame, "TOPLEFT", 14, -36)

@@ -152,6 +152,10 @@ local function CreateOptionsFrame()
     local closeBtn = CreateFrame("Button", nil, optFrame, "UIPanelCloseButton")
     closeBtn:SetPoint("TOPRIGHT", optFrame, "TOPRIGHT", -4, -4)
 
+    if type(NS.CreateMainButton) == "function" then
+        NS.CreateMainButton(optFrame, closeBtn, -4)
+    end
+
     -- Section 1: Theme Presets
     local themeHdr = optFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     themeHdr:SetPoint("TOPLEFT", optFrame, "TOPLEFT", 16, -42)
