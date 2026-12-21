@@ -1,8 +1,14 @@
 # Changelog
 
 ## v1.5.7 (2026)
-- **Hard-Blocked `Dreambough Wand` by Item ID (`249234`):**
-  - Added **Item ID `249234`** (*Dreambough Wand*) directly to `NON_DISENCHANTABLE_ITEMS`, so it is reliably blocked across **all client languages** (not just English name matching) in `Buy Queue`, `DE Queue`, tooltips, and Auctionator searches.
+- **Hard-Blocked Crafted Wands by Item ID (All Languages):**
+  - Added verified **Item IDs** to `NON_DISENCHANTABLE_ITEMS` so crafted *WoW Forever* wands are reliably blocked on **all client languages** (not just English name matching) in `Buy Queue`, `DE Queue`, tooltips, and Auctionator searches:
+    - **`249234`** — *Dreambough Wand*
+    - **`249232`** — *Lesser Eternal Wand*
+    - **`249237`** — *Greater Eternal Wand*
+    - **`249385`** — *Brilliant Wand*
+    - **`279246`** — *Torch of Light*
+  - Also added *Twisted Nether Wand* to the non-disenchantable name fallback list.
 
 ## v1.5.6 (2026)
 - **Safer `Safe Mode` Valuation on Weapons:**

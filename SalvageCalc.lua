@@ -348,11 +348,15 @@ local NON_DISENCHANTABLE_EQUIP_LOCS = {
 }
 
 local NON_DISENCHANTABLE_ITEMS = {
-    [11287] = true, -- Lesser Magic Wand
-    [11288] = true, -- Greater Magic Wand
-    [11289] = true, -- Lesser Mystic Wand
-    [11290] = true, -- Greater Mystic Wand
-    [249234] = true -- Dreambough Wand (WoW Forever)
+    [11287] = true,  -- Lesser Magic Wand
+    [11288] = true,  -- Greater Magic Wand
+    [11289] = true,  -- Lesser Mystic Wand
+    [11290] = true,  -- Greater Mystic Wand
+    [249234] = true, -- Dreambough Wand (WoW Forever)
+    [249232] = true, -- Lesser Eternal Wand (WoW Forever)
+    [249237] = true, -- Greater Eternal Wand (WoW Forever)
+    [249385] = true, -- Brilliant Wand (WoW Forever)
+    [279246] = true  -- Torch of Light (WoW Forever)
 }
 
 local nonDETooltipState = {
@@ -367,6 +371,7 @@ local nonDETooltipState = {
         ["Greater Mystic Wand"] = true,
         ["Lesser Nether Wand"] = true,
         ["Greater Nether Wand"] = true,
+        ["Twisted Nether Wand"] = true,
         ["Dreambough Wand"] = true,
         ["Lesser Eternal Wand"] = true,
         ["Greater Eternal Wand"] = true,
