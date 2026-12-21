@@ -885,14 +885,24 @@ local function CalculateBracketValues(bracket, overrideBonus, isWeapon)
     local dustContrib, essContrib, shardContrib
     local hasAnyPrice
     if conservative then
-        if dustChance >= essChance then
-            dustContrib = 1.0 * effDust * priceDust
+        local dustVal = effDust * priceDust
+        local essVal = effEss * priceEss
+        local useDust
+        if priceDust > 0 and priceEss > 0 then
+            useDust = (dustVal <= essVal)
+        elseif priceDust > 0 then
+            useDust = true
+        else
+            useDust = false
+        end
+        if useDust then
+            dustContrib = 1.0 * dustVal
             essContrib = 0
             shardContrib = 0
             hasAnyPrice = (priceDust > 0)
         else
             dustContrib = 0
-            essContrib = 1.0 * effEss * priceEss
+            essContrib = 1.0 * essVal
             shardContrib = 0
             hasAnyPrice = (priceEss > 0)
         end
@@ -6474,7 +6484,7 @@ local function HandleSlashCommand(msg)
             NS.RefreshOptionsUI()
         end
         if db.conservativeMode then
-            PrintMsg("Safe Mode: |cff40ff40ON|r (valuing common drop only: Dust for Armor, Essence for Weapons).")
+            PrintMsg("Safe Mode: |cff40ff40ON|r (lowest main drop only for a safe floor).")
         else
             PrintMsg("Safe Mode: |cffffd100OFF|r (using standard EV across Dust, Essence, and Shards).")
         end

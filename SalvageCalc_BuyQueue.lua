@@ -1933,7 +1933,7 @@ local function CreateBuyQueueFrame()
         end
         RebuildQueueFromScannedDeals()
         if d.conservativeMode then
-            NS.PrintMsg("Safe Mode: |cff40ff40ON|r (common drop only: Dust for Armor, Essence for Weapons).")
+            NS.PrintMsg("Safe Mode: |cff40ff40ON|r (lowest main drop only for a safe floor).")
         else
             NS.PrintMsg("Safe Mode: |cffffd100OFF|r (standard EV across Dust, Essence, and Shards).")
         end
@@ -1941,9 +1941,9 @@ local function CreateBuyQueueFrame()
     safeModeCheck:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Safe Mode (Common Drop Only)", 1, 0.82, 0)
+        GameTooltip:SetText("Safe Mode (Lowest Drop Floor)", 1, 0.82, 0)
         GameTooltip:AddLine("Off (default): Standard EV across Dust, Essence, and Shards.", 1, 1, 1, true)
-        GameTooltip:AddLine("On: Values Uncommon Armor using 100% Dust only (Weapons: 100% Essence only), ignoring lower-chance Essence/Shard rolls for a safer floor.", 0.75, 0.90, 1.0, true)
+        GameTooltip:AddLine("On: Values both Armor and Weapons using only the lower-value main drop (Dust vs. Essence), ignoring Shards for a true conservative floor.", 0.75, 0.90, 1.0, true)
         GameTooltip:Show()
     end)
     safeModeCheck:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
