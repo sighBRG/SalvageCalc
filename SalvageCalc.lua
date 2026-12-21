@@ -4782,12 +4782,8 @@ local function RefreshDEQueueUI()
 
     local blCount = CountBlacklistEntries()
     if deRefs.clearBlacklistBtn then
-        deRefs.clearBlacklistBtn:SetText(string.format("Clear (%d)", blCount))
-        if blCount > 0 then
-            deRefs.clearBlacklistBtn:Enable()
-        else
-            deRefs.clearBlacklistBtn:Disable()
-        end
+        deRefs.clearBlacklistBtn:SetText(string.format("Blacklist (%d)", blCount))
+        deRefs.clearBlacklistBtn:Enable()
     end
 
     local nextItem, checkedCount = GetNextCheckedDEItem()
@@ -5514,12 +5510,20 @@ local function CreateDEQueueFrame()
     local clearBlacklistBtn = CreateFrame("Button", nil, queuePanel, "UIPanelButtonTemplate")
     clearBlacklistBtn:SetSize(96, 20)
     clearBlacklistBtn:SetPoint("TOPRIGHT", queuePanel, "TOPRIGHT", -12, -3)
-    clearBlacklistBtn:SetText("Clear (0)")
+    clearBlacklistBtn:SetText("Blacklist (0)")
     clearBlacklistBtn:SetScript("OnClick", function()
-        db.deBlacklist = {}
-        RefreshDEQueueUI()
-        PrintMsg("DE Queue blacklist cleared.")
+        if type(NS.ToggleBlacklistFrame) == "function" then
+            NS.ToggleBlacklistFrame()
+        end
     end)
+    clearBlacklistBtn:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Blacklist Manager (/sc blacklist)", 1, 0.82, 0)
+        GameTooltip:AddLine("View and remove individual permanently blacklisted items (shared with Buy Queue Shift+Skip).", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    clearBlacklistBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     deRefs.clearBlacklistBtn = clearBlacklistBtn
 
     local clearSelBtn = CreateFrame("Button", nil, queuePanel, "UIPanelButtonTemplate")
@@ -6506,6 +6510,10 @@ local function HandleSlashCommand(msg)
                     math.floor(GetWindowOpacity() * 100 + 0.5)))
             end
         end
+    elseif cmd == "blacklist" or cmd == "bl" then
+        if type(NS.ToggleBlacklistFrame) == "function" then
+            NS.ToggleBlacklistFrame()
+        end
     elseif cmd == "radar" then
         if type(NS.ToggleRadarFrame) == "function" then
             NS.ToggleRadarFrame()
@@ -6555,7 +6563,7 @@ local function HandleSlashCommand(msg)
         PrintMsg("Window and minimap button positions reset.")
     else
         PrintMsg(
-            "Commands: /salvage (or /sc) — toggle window | buy | de | dash | radar | shuffle | options | safe | minimap | tooltips | tooltip | scan | searchall | refresh | profit <silver> | scale <75-200%> | opacity <30-100%> | toggle | resetpos")
+            "Commands: /salvage (or /sc) — toggle window | buy | de | dash | radar | shuffle | blacklist | options | safe | minimap | tooltips | tooltip | scan | searchall | refresh | profit <silver> | scale <75-200%> | opacity <30-100%> | toggle | resetpos")
     end
 end
 
@@ -7169,6 +7177,7 @@ NS.GetSessionCounts = function()
 end
 NS.RefreshLivePrices = RefreshLivePrices
 NS.RefreshMainUI = RefreshAllUI
+NS.RefreshDEQueueUI = RefreshDEQueueUI
 NS.SetUIScale = SetWindowScale
 NS.SetWindowOpacity = SetWindowOpacity
 NS.MakeWindowResizable = function(frame, dbKey, minW, minH, maxW, maxH, onResizeCallback)
@@ -7308,6 +7317,7 @@ NS.ApplyAppearance = function()
         _G.SalvageCalcDashboardFrame,
         _G.SalvageCalcOptionsFrame,
         _G.SalvageCalcRadarFrame,
+        _G.SalvageCalcBlacklistFrame,
     }
     local uiScale = db.uiScale or DEFAULTS.uiScale
     for _, root in ipairs(targetFrames) do

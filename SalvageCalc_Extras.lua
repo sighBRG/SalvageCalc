@@ -911,3 +911,246 @@ end)
 HookModernProfessionsUI(extrasEventFrame)
 
 NS.UpdateCraftShuffleOverlay = UpdateCraftShuffleOverlay
+
+-------------------------------------------------------------------------------
+-- Blacklist Manager Window (/sc blacklist)
+-------------------------------------------------------------------------------
+local BL_WIDTH = 420
+local BL_HEIGHT = 340
+local blFrame = nil
+local blRows = {}
+local blRefs = {}
+
+local function CollectBlacklistEntries()
+    local db = GetDB()
+    local entries = {}
+    if type(db.deBlacklist) ~= "table" then return entries end
+    for itemID, flag in pairs(db.deBlacklist) do
+        if flag and type(itemID) == "number" then
+            local name, link, quality, _, _, _, _, _, _, icon = NS.SafeGetItemInfo(itemID)
+            if not name and type(NS.SafeRequestLoadItemDataByID) == "function" then
+                NS.SafeRequestLoadItemDataByID(itemID)
+            end
+            table.insert(entries, {
+                itemID = itemID,
+                name = name or ("Item #" .. tostring(itemID)),
+                link = link or ("item:" .. tostring(itemID)),
+                quality = quality,
+                icon = icon or NS.SafeGetItemIcon(itemID) or NS.FALLBACK_ICON,
+            })
+        end
+    end
+    table.sort(entries, function(a, b)
+        if a.name ~= b.name then return a.name < b.name end
+        return a.itemID < b.itemID
+    end)
+    return entries
+end
+
+local function RefreshBlacklistUI()
+    if not blFrame or not blFrame:IsShown() then return end
+    local entries = CollectBlacklistEntries()
+    local sc = blRefs.scrollChild
+    local rowH = 24
+    local contentW = math.max(260, (blRefs.scrollFrame and blRefs.scrollFrame:GetWidth() or (BL_WIDTH - 46)) - 4)
+    sc:SetWidth(contentW)
+
+    for i, e in ipairs(entries) do
+        local row = blRows[i]
+        if not row then
+            row = CreateFrame("Frame", nil, sc)
+            row:SetHeight(rowH)
+            row:EnableMouse(true)
+
+            local bg = row:CreateTexture(nil, "BACKGROUND")
+            bg:SetAllPoints(row)
+            row.bg = bg
+
+            local icon = row:CreateTexture(nil, "ARTWORK")
+            icon:SetSize(18, 18)
+            icon:SetPoint("LEFT", row, "LEFT", 6, 0)
+            icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            row.icon = icon
+
+            local remBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+            remBtn:SetSize(64, 18)
+            remBtn:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+            remBtn:SetText("Remove")
+            remBtn:SetScript("OnClick", function(self)
+                local entry = self:GetParent().entry
+                if not entry then return end
+                local db = GetDB()
+                if type(db.deBlacklist) == "table" then
+                    db.deBlacklist[entry.itemID] = nil
+                end
+                NS.PrintMsg(string.format("Removed |cffffd100%s|r (ID %d) from blacklist.", entry.name, entry.itemID))
+                if type(NS.RefreshDEQueueUI) == "function" then
+                    NS.RefreshDEQueueUI()
+                end
+                RefreshBlacklistUI()
+            end)
+            row.remBtn = remBtn
+
+            local nameText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            nameText:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+            nameText:SetPoint("RIGHT", remBtn, "LEFT", -8, 0)
+            nameText:SetJustifyH("LEFT")
+            if nameText.SetWordWrap then nameText:SetWordWrap(false) end
+            if nameText.SetMaxLines then nameText:SetMaxLines(1) end
+            row.nameText = nameText
+
+            row:SetScript("OnEnter", function(self)
+                if GameTooltip and self.entry then
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    if self.entry.link and type(GameTooltip.SetHyperlink) == "function" then
+                        pcall(GameTooltip.SetHyperlink, GameTooltip, self.entry.link)
+                    else
+                        GameTooltip:SetText(self.entry.name, 1, 0.82, 0)
+                    end
+                    GameTooltip:AddLine(" ")
+                    GameTooltip:AddDoubleLine("Item ID:", tostring(self.entry.itemID), 0.7, 0.7, 0.7, 1, 1, 1)
+                    GameTooltip:Show()
+                end
+            end)
+            row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+
+            blRows[i] = row
+        end
+
+        row.entry = e
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", sc, "TOPLEFT", 0, -(i - 1) * rowH)
+        row:SetPoint("TOPRIGHT", sc, "TOPRIGHT", 0, -(i - 1) * rowH)
+        if i % 2 == 0 then
+            NS.SafeSetColorTexture(row.bg, 0.12, 0.14, 0.19, 0.48)
+        else
+            NS.SafeSetColorTexture(row.bg, 0.08, 0.09, 0.13, 0.28)
+        end
+        row.icon:SetTexture(e.icon or NS.FALLBACK_ICON)
+        row.nameText:SetText(string.format("%s |cff888888(%d)|r", e.name, e.itemID))
+        row:Show()
+    end
+
+    for i = #entries + 1, #blRows do
+        blRows[i]:Hide()
+    end
+    sc:SetHeight(math.max(1, #entries * rowH))
+
+    if blRefs.emptyText then
+        if #entries == 0 then
+            blRefs.emptyText:Show()
+        else
+            blRefs.emptyText:Hide()
+        end
+    end
+    if blRefs.countText then
+        blRefs.countText:SetText(string.format("Blacklisted: |cffffffff%d|r item(s)", #entries))
+    end
+    if blRefs.clearAllBtn then
+        if #entries > 0 then
+            blRefs.clearAllBtn:Enable()
+        else
+            blRefs.clearAllBtn:Disable()
+        end
+    end
+end
+
+local function CreateBlacklistFrame()
+    if blFrame then return blFrame end
+    local db = GetDB()
+
+    blFrame = CreateFrame("Frame", "SalvageCalcBlacklistFrame", UIParent, NS.BACKDROP_TEMPLATE)
+    blFrame:SetSize(BL_WIDTH, BL_HEIGHT)
+    blFrame:SetScale(db.uiScale or 1.0)
+    blFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
+    blFrame:SetFrameStrata("HIGH")
+    if blFrame.SetToplevel then blFrame:SetToplevel(true) end
+    blFrame:SetMovable(true)
+    blFrame:EnableMouse(true)
+    blFrame:RegisterForDrag("LeftButton")
+    blFrame:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    blFrame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    blFrame:SetClampedToScreen(true)
+    NS.ApplyBackdrop(blFrame, 0.96, 0.30, 0.36, 0.48)
+    tinsert(UISpecialFrames, "SalvageCalcBlacklistFrame")
+
+    local icon = blFrame:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(20, 20)
+    icon:SetPoint("TOPLEFT", blFrame, "TOPLEFT", 12, -10)
+    icon:SetTexture("Interface\\AddOns\\SalvageCalc\\icon")
+    icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
+
+    local title = blFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+    title:SetText("|cff55ccffSalvage|r|cffffd100Calc|r |cffff8866Blacklist|r")
+
+    local closeBtn = CreateFrame("Button", nil, blFrame, "UIPanelCloseButton")
+    closeBtn:SetPoint("TOPRIGHT", blFrame, "TOPRIGHT", -4, -4)
+
+    local hint = blFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    hint:SetPoint("TOPLEFT", blFrame, "TOPLEFT", 14, -36)
+    hint:SetText("Items blacklisted from DE Queue or Shift+Click Skip in Buy Queue.")
+
+    local listBox = CreateFrame("Frame", nil, blFrame, NS.BACKDROP_TEMPLATE)
+    listBox:SetPoint("TOPLEFT", blFrame, "TOPLEFT", 12, -56)
+    listBox:SetPoint("BOTTOMRIGHT", blFrame, "BOTTOMRIGHT", -12, 40)
+    NS.ApplyBackdrop(listBox, 0.55, 0.25, 0.30, 0.40)
+
+    local sf = CreateFrame("ScrollFrame", "SalvageCalcBlacklistScroll", listBox, "UIPanelScrollFrameTemplate")
+    sf:SetPoint("TOPLEFT", listBox, "TOPLEFT", 4, -6)
+    sf:SetPoint("BOTTOMRIGHT", listBox, "BOTTOMRIGHT", -26, 6)
+    local sc = CreateFrame("Frame", nil, sf)
+    sc:SetSize(BL_WIDTH - 56, 1)
+    sf:SetScrollChild(sc)
+    blRefs.scrollFrame = sf
+    blRefs.scrollChild = sc
+
+    local emptyText = listBox:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    emptyText:SetPoint("CENTER", listBox, "CENTER", 0, 0)
+    emptyText:SetText("No blacklisted items.")
+    blRefs.emptyText = emptyText
+
+    local countText = blFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    countText:SetPoint("BOTTOMLEFT", blFrame, "BOTTOMLEFT", 14, 15)
+    blRefs.countText = countText
+
+    local clearAllBtn = CreateFrame("Button", nil, blFrame, "UIPanelButtonTemplate")
+    clearAllBtn:SetSize(92, 22)
+    clearAllBtn:SetPoint("BOTTOMRIGHT", blFrame, "BOTTOMRIGHT", -18, 10)
+    clearAllBtn:SetText("Clear All")
+    clearAllBtn:SetScript("OnClick", function()
+        local d = GetDB()
+        d.deBlacklist = {}
+        NS.PrintMsg("Cleared all blacklisted items.")
+        if type(NS.RefreshDEQueueUI) == "function" then
+            NS.RefreshDEQueueUI()
+        end
+        RefreshBlacklistUI()
+    end)
+    blRefs.clearAllBtn = clearAllBtn
+
+    blFrame:SetScript("OnShow", RefreshBlacklistUI)
+    blFrame:Hide()
+    if type(NS.MakeWindowResizable) == "function" then
+        NS.MakeWindowResizable(blFrame, "blacklist", 320, 200, 720, 620, function()
+            RefreshBlacklistUI()
+        end)
+    end
+    return blFrame
+end
+
+local function ToggleBlacklistFrame(forceState)
+    local f = CreateBlacklistFrame()
+    if forceState == true then
+        f:Show()
+    elseif forceState == false then
+        f:Hide()
+    elseif f:IsShown() then
+        f:Hide()
+    else
+        f:Show()
+    end
+end
+
+NS.ToggleBlacklistFrame = ToggleBlacklistFrame
+NS.RefreshBlacklistUI = RefreshBlacklistUI

@@ -9,6 +9,8 @@
   - Displays a live **SalvageCalc** card tucked cleanly inside the modern **`ProfessionsFrame`** (above *Track Recipe*, with legacy `TradeSkillFrame` fallback) showing **`Craft Cost`**, **`DE Net (-5%)`**, **`Shuffle Profit`**, and **`ROI %`** with a full per-reagent breakdown on hover.
   - Blends naturally into Blizzard's dark Professions pane by default, with a quick **`x`** hide button on the card and **`Craft Shuffle (Professions)`** + optional **`Use Theme`** toggles in **`Appearance`** (`/sc options`).
   - Reads the **live recipe directly from your client** (works automatically on custom *WoW Forever* recipes with zero hardcoded recipe lists) and caches vendor prices (thread/vials/flux) when visiting merchants.
+- **NEW — `Blacklist Manager` (`/sc blacklist` & `Blacklist (N)` in `DE Queue`):**
+  - Replaced the one-click wipe button in `DE Queue` with a dedicated **`Blacklist Manager`** window listing every permanently blacklisted Item ID (from either `DE Queue` or `Buy Queue` `Shift+Click Skip`) with hover tooltips, individual **`Remove`** buttons, and **`Clear All`**.
 - **NEW — `Min %` (ROI) Filter, `Shift+Skip` Blacklist & `Unhide` in `Buy Queue`:**
   - Added a **`Min %`** input next to **`Safe Mode`** so you can filter out low-ROI deals (e.g., only show deals with `>= 15%` Profit %).
   - **`Shift+Click Skip`** permanently blacklists an Item ID directly from `Buy Queue` (removing all matching listings and syncing with `DE Queue`).
