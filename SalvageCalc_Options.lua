@@ -3,7 +3,7 @@ ADDON_NAME = ADDON_NAME or "SalvageCalc"
 NS = NS or {}
 
 local OPT_WIDTH = 420
-local OPT_HEIGHT = 460
+local OPT_HEIGHT = 486
 
 local THEME_PRESETS = {
     { id = "arcane",   name = "Arcane Blue",   bgR = 0.06, bgG = 0.07, bgB = 0.10, borderR = 0.30, borderG = 0.36, borderB = 0.48 },
@@ -66,6 +66,9 @@ local function RefreshOptionsUI()
     end
     if optRefs.opacityValText then
         optRefs.opacityValText:SetText(string.format("%d%%", math.floor(((db.windowOpacity or 1.0) * 100) + 0.5)))
+    end
+    if optRefs.shuffleCheck then
+        optRefs.shuffleCheck:SetChecked(db.enableCraftShuffle ~= false)
     end
 end
 
@@ -308,6 +311,36 @@ local function CreateOptionsFrame()
         end
     end)
 
+    -- Professions Overlay toggle
+    local shuffleCheck = CreateFrame("CheckButton", nil, optFrame, "UICheckButtonTemplate")
+    shuffleCheck:SetSize(22, 22)
+    shuffleCheck:SetPoint("TOPLEFT", optFrame, "TOPLEFT", 14, -378)
+    shuffleCheck:SetScript("OnClick", function(self)
+        local db = GetAppearance()
+        db.enableCraftShuffle = self:GetChecked() and true or false
+        if type(NS.UpdateCraftShuffleOverlay) == "function" then
+            NS.UpdateCraftShuffleOverlay()
+        end
+        NS.PrintMsg("Craft Shuffle TradeSkill overlay: " ..
+            (db.enableCraftShuffle and "|cff40ff40ON|r" or "|cffff6666OFF|r"))
+    end)
+    shuffleCheck:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Craft Shuffle Overlay (Professions)", 1, 0.82, 0)
+        GameTooltip:AddLine("Shows live Craft Cost, DE Net (-5%), and Shuffle Profit inside your Professions window.", 1, 1, 1, true)
+        GameTooltip:AddLine("Can also be toggled with the X button on the card or /sc shuffle.", 0.75, 0.88, 1.0, true)
+        GameTooltip:Show()
+    end)
+    shuffleCheck:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    optRefs.shuffleCheck = shuffleCheck
+
+    local shuffleLabel = optFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    shuffleLabel:SetPoint("LEFT", shuffleCheck, "RIGHT", 4, 0)
+    shuffleLabel:SetText("Craft Shuffle Overlay (Professions)")
+
     -- Reset to Default button
     local resetBtn = CreateFrame("Button", nil, optFrame, "UIPanelButtonTemplate")
     resetBtn:SetSize(134, 24)
@@ -341,7 +374,7 @@ local function CreateOptionsFrame()
     optFrame:SetScript("OnShow", RefreshOptionsUI)
     optFrame:Hide()
     if type(NS.MakeWindowResizable) == "function" then
-        NS.MakeWindowResizable(optFrame, "options", 360, 260, 720, 620, nil)
+        NS.MakeWindowResizable(optFrame, "options", 360, 468, 720, 620, nil)
     end
     return optFrame
 end

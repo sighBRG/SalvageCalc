@@ -7305,7 +7305,6 @@ NS.ApplyAppearance = function()
         _G.SalvageCalcDashboardFrame,
         _G.SalvageCalcOptionsFrame,
         _G.SalvageCalcRadarFrame,
-        _G.SalvageCalcShuffleCard,
     }
     local uiScale = db.uiScale or DEFAULTS.uiScale
     for _, root in ipairs(targetFrames) do

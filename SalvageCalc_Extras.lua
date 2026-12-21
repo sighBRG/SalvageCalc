@@ -523,6 +523,27 @@ local function CacheMerchantPrices()
     end
 end
 
+local function ApplyShuffleCardStyle(card, isInsideSchematic)
+    if not card or type(card.SetBackdrop) ~= "function" then return end
+    if isInsideSchematic then
+        -- Blend naturally into Blizzard's warm dark Professions pane instead of clashing with theme borders
+        card:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8x8",
+            edgeFile = "Interface\\Buttons\\WHITE8x8",
+            edgeSize = 1,
+            insets = { left = 1, right = 1, top = 1, bottom = 1 },
+        })
+        if type(card.SetBackdropColor) == "function" then
+            card:SetBackdropColor(0.06, 0.05, 0.04, 0.42)
+        end
+        if type(card.SetBackdropBorderColor) == "function" then
+            card:SetBackdropBorderColor(0.46, 0.39, 0.28, 0.38)
+        end
+    else
+        NS.ApplyBackdrop(card, 0.92, 0.30, 0.36, 0.48)
+    end
+end
+
 local function EnsureShuffleCard(parent, isInsideSchematic)
     if not shuffleCard then
         shuffleCard = CreateFrame("Frame", "SalvageCalcShuffleCard", parent, NS.BACKDROP_TEMPLATE)
@@ -530,12 +551,39 @@ local function EnsureShuffleCard(parent, isInsideSchematic)
         shuffleCard:SetFrameStrata("HIGH")
         if shuffleCard.SetToplevel then shuffleCard:SetToplevel(true) end
         shuffleCard:EnableMouse(true)
-        NS.ApplyBackdrop(shuffleCard, 0.90, 0.30, 0.36, 0.48)
 
         local hdr = shuffleCard:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         hdr:SetPoint("TOPLEFT", shuffleCard, "TOPLEFT", 10, -8)
-        hdr:SetText("|cff55ccffSalvage|r|cffffd100Calc|r |cff88ffaaCraft Shuffle|r")
+        hdr:SetText("|cffb8d8e8Salvage|r|cffe8c870Calc|r |cffaaaaaa• Craft Shuffle|r")
         shuffleRefs.hdr = hdr
+
+        local hideBtn = CreateFrame("Button", nil, shuffleCard)
+        hideBtn:SetSize(16, 16)
+        hideBtn:SetPoint("TOPRIGHT", shuffleCard, "TOPRIGHT", -6, -5)
+        local hideTxt = hideBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        hideTxt:SetAllPoints(hideBtn)
+        hideTxt:SetText("|cff888888x|r")
+        hideBtn:SetScript("OnEnter", function(self)
+            hideTxt:SetText("|cffffffffx|r")
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText("Hide Craft Shuffle", 1, 0.82, 0)
+            GameTooltip:AddLine("Re-enable anytime in Appearance (/sc options) or with /sc shuffle.", 0.85, 0.85, 0.85, true)
+            GameTooltip:Show()
+        end)
+        hideBtn:SetScript("OnLeave", function()
+            hideTxt:SetText("|cff888888x|r")
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+        hideBtn:SetScript("OnClick", function()
+            local db = GetDB()
+            db.enableCraftShuffle = false
+            shuffleCard:Hide()
+            if type(NS.RefreshOptionsUI) == "function" then
+                NS.RefreshOptionsUI()
+            end
+            NS.PrintMsg("Craft Shuffle hidden — re-enable in Appearance (/sc options) or /sc shuffle.")
+        end)
 
         local line1 = shuffleCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         line1:SetPoint("TOPLEFT", hdr, "BOTTOMLEFT", 0, -4)
@@ -569,14 +617,15 @@ local function EnsureShuffleCard(parent, isInsideSchematic)
         shuffleCard:Hide()
     end
 
+    ApplyShuffleCardStyle(shuffleCard, isInsideSchematic)
     shuffleCard:SetParent(parent)
     shuffleCard:SetFrameStrata("HIGH")
     shuffleCard:SetFrameLevel((parent:GetFrameLevel() or 1) + 10)
     shuffleCard:ClearAllPoints()
     if isInsideSchematic then
-        -- Sit neatly inside SchematicForm just above "Track Recipe" (below reagents & Auctionator's To Craft/Profit)
-        shuffleCard:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 12, 34)
-        shuffleCard:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -12, 34)
+        -- Sit neatly inside SchematicForm with extra breathing room above "Track Recipe"
+        shuffleCard:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 12, 46)
+        shuffleCard:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -12, 46)
         shuffleCard:SetHeight(56)
     else
         shuffleCard:SetSize(330, 56)
