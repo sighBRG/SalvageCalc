@@ -988,10 +988,14 @@ local function RefreshBlacklistUI()
                     db.deBlacklist[entry.itemID] = nil
                 end
                 NS.PrintMsg(string.format("Removed |cffffd100%s|r (ID %d) from blacklist.", entry.name, entry.itemID))
-                if type(NS.RefreshDEQueueUI) == "function" then
-                    NS.RefreshDEQueueUI()
+                if type(NS.NotifyBlacklistChanged) == "function" then
+                    NS.NotifyBlacklistChanged()
+                else
+                    if type(NS.RefreshDEQueueUI) == "function" then
+                        NS.RefreshDEQueueUI()
+                    end
+                    RefreshBlacklistUI()
                 end
-                RefreshBlacklistUI()
             end)
             row.remBtn = remBtn
 
@@ -1130,10 +1134,14 @@ local function CreateBlacklistFrame()
         local d = GetDB()
         d.deBlacklist = {}
         NS.PrintMsg("Cleared all blacklisted items.")
-        if type(NS.RefreshDEQueueUI) == "function" then
-            NS.RefreshDEQueueUI()
+        if type(NS.NotifyBlacklistChanged) == "function" then
+            NS.NotifyBlacklistChanged()
+        else
+            if type(NS.RefreshDEQueueUI) == "function" then
+                NS.RefreshDEQueueUI()
+            end
+            RefreshBlacklistUI()
         end
-        RefreshBlacklistUI()
     end)
     blRefs.clearAllBtn = clearAllBtn
 

@@ -4878,7 +4878,11 @@ local function RefreshDEQueueUI()
                     if entry.itemID then
                         db.deBlacklist[entry.itemID] = true
                         PrintMsg(string.format("Blacklisted %s in DE Queue.", entry.name))
-                        RefreshDEQueueUI()
+                        if type(NS.NotifyBlacklistChanged) == "function" then
+                            NS.NotifyBlacklistChanged()
+                        else
+                            RefreshDEQueueUI()
+                        end
                     end
                 elseif button == "LeftButton" then
                     local key = GetDEEntryKey(entry)
@@ -5846,7 +5850,11 @@ local function CreateDEQueueFrame()
         if top and top.itemID then
             db.deBlacklist[top.itemID] = true
             PrintMsg(string.format("Blacklisted %s in DE Queue.", top.name))
-            RefreshDEQueueUI()
+            if type(NS.NotifyBlacklistChanged) == "function" then
+                NS.NotifyBlacklistChanged()
+            else
+                RefreshDEQueueUI()
+            end
         end
     end)
     deRefs.ignoreNextBtn = ignoreNextBtn
@@ -7182,6 +7190,17 @@ end
 NS.RefreshLivePrices = RefreshLivePrices
 NS.RefreshMainUI = RefreshAllUI
 NS.RefreshDEQueueUI = RefreshDEQueueUI
+NS.NotifyBlacklistChanged = function()
+    if type(RefreshDEQueueUI) == "function" then
+        RefreshDEQueueUI()
+    end
+    if type(NS.RefreshBlacklistUI) == "function" then
+        NS.RefreshBlacklistUI()
+    end
+    if type(NS.OnBlacklistChanged) == "function" then
+        NS.OnBlacklistChanged()
+    end
+end
 NS.ToggleMainFrame = ToggleMainFrame
 NS.CreateMainButton = function(parent, anchorFrame, xOffset)
     local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")

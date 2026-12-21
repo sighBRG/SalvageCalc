@@ -1471,6 +1471,9 @@ RefreshBuyQueueUI = function()
                     end
                     NS.PrintMsg(string.format("Blacklisted |cffffd100%s|r (ID %d) — removed %d listing(s). Manage in DE Queue.",
                         e.name or "Item", e.itemID, removed))
+                    if type(NS.NotifyBlacklistChanged) == "function" then
+                        NS.NotifyBlacklistChanged()
+                    end
                 else
                     skippedKeys[e.uniqueKey] = true
                     for idx, q in ipairs(buyQueue) do
@@ -2438,5 +2441,11 @@ NS.OnSessionCountUpdated = function()
         UpdateWatchButtonUI()
         UpdateBuyActionButton()
         UpdateBuyStatusText()
+    end
+end
+
+NS.OnBlacklistChanged = function()
+    if buyFrame and buyFrame:IsShown() then
+        RebuildQueueFromScannedDeals()
     end
 end
