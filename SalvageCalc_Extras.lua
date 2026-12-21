@@ -523,61 +523,69 @@ local function CacheMerchantPrices()
     end
 end
 
-local function EnsureShuffleCard(parent)
-    if shuffleCard then
-        shuffleCard:SetParent(parent)
-        shuffleCard:ClearAllPoints()
-        shuffleCard:SetPoint("TOPLEFT", parent, "BOTTOMLEFT", 0, -2)
-        return shuffleCard
+local function EnsureShuffleCard(parent, isInsideSchematic)
+    if not shuffleCard then
+        shuffleCard = CreateFrame("Frame", "SalvageCalcShuffleCard", parent, NS.BACKDROP_TEMPLATE)
+        shuffleCard:SetHeight(56)
+        shuffleCard:SetFrameStrata("HIGH")
+        if shuffleCard.SetToplevel then shuffleCard:SetToplevel(true) end
+        shuffleCard:EnableMouse(true)
+        NS.ApplyBackdrop(shuffleCard, 0.90, 0.30, 0.36, 0.48)
+
+        local hdr = shuffleCard:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        hdr:SetPoint("TOPLEFT", shuffleCard, "TOPLEFT", 10, -8)
+        hdr:SetText("|cff55ccffSalvage|r|cffffd100Calc|r |cff88ffaaCraft Shuffle|r")
+        shuffleRefs.hdr = hdr
+
+        local line1 = shuffleCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        line1:SetPoint("TOPLEFT", hdr, "BOTTOMLEFT", 0, -4)
+        line1:SetJustifyH("LEFT")
+        shuffleRefs.line1 = line1
+
+        local line2 = shuffleCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        line2:SetPoint("TOPLEFT", line1, "BOTTOMLEFT", 0, -3)
+        line2:SetJustifyH("LEFT")
+        shuffleRefs.line2 = line2
+
+        shuffleCard:SetScript("OnEnter", function(self)
+            if not GameTooltip or not self.details then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Craft Shuffle Breakdown", 1, 0.82, 0)
+            for _, r in ipairs(self.details) do
+                local tag = r.src == "vendor" and " |cff88ccff[V]|r"
+                    or (r.src == "override" and " |cff55ccff[O]|r"
+                    or (r.src == "none" and " |cffff6666[?]|r" or ""))
+                GameTooltip:AddDoubleLine(
+                    string.format("%dx %s", r.count, r.name),
+                    (r.unit > 0 and NS.FormatMoney(r.unit * r.count) or "|cff888888N/A|r") .. tag,
+                    0.9, 0.9, 0.9, 1, 1, 1
+                )
+            end
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("Visit a vendor once to cache thread/vial/flux prices automatically.", 0.70, 0.82, 1.0, true)
+            GameTooltip:Show()
+        end)
+        shuffleCard:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        shuffleCard:Hide()
     end
 
-    shuffleCard = CreateFrame("Frame", "SalvageCalcShuffleCard", parent, NS.BACKDROP_TEMPLATE)
-    shuffleCard:SetSize(330, 56)
-    shuffleCard:SetPoint("TOPLEFT", parent, "BOTTOMLEFT", 0, -2)
+    shuffleCard:SetParent(parent)
     shuffleCard:SetFrameStrata("HIGH")
-    if shuffleCard.SetToplevel then shuffleCard:SetToplevel(true) end
-    shuffleCard:EnableMouse(true)
-    NS.ApplyBackdrop(shuffleCard, 0.96, 0.30, 0.36, 0.48)
-
-    local hdr = shuffleCard:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    hdr:SetPoint("TOPLEFT", shuffleCard, "TOPLEFT", 10, -8)
-    hdr:SetText("|cff55ccffSalvage|r|cffffd100Calc|r |cff88ffaaCraft Shuffle|r")
-    shuffleRefs.hdr = hdr
-
-    local line1 = shuffleCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    line1:SetPoint("TOPLEFT", hdr, "BOTTOMLEFT", 0, -4)
-    line1:SetJustifyH("LEFT")
-    shuffleRefs.line1 = line1
-
-    local line2 = shuffleCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    line2:SetPoint("TOPLEFT", line1, "BOTTOMLEFT", 0, -3)
-    line2:SetJustifyH("LEFT")
-    shuffleRefs.line2 = line2
-
-    shuffleCard:SetScript("OnEnter", function(self)
-        if not GameTooltip or not self.details then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Craft Shuffle Breakdown", 1, 0.82, 0)
-        for _, r in ipairs(self.details) do
-            local tag = r.src == "vendor" and " |cff88ccff[V]|r"
-                or (r.src == "override" and " |cff55ccff[O]|r"
-                or (r.src == "none" and " |cffff6666[?]|r" or ""))
-            GameTooltip:AddDoubleLine(
-                string.format("%dx %s", r.count, r.name),
-                (r.unit > 0 and NS.FormatMoney(r.unit * r.count) or "|cff888888N/A|r") .. tag,
-                0.9, 0.9, 0.9, 1, 1, 1
-            )
-        end
-        GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Visit a vendor once to cache thread/vial/flux prices automatically.", 0.70, 0.82, 1.0, true)
-        GameTooltip:Show()
-    end)
-    shuffleCard:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    shuffleCard:Hide()
+    shuffleCard:SetFrameLevel((parent:GetFrameLevel() or 1) + 10)
+    shuffleCard:ClearAllPoints()
+    if isInsideSchematic then
+        -- Sit neatly inside SchematicForm just above "Track Recipe" (below reagents & Auctionator's To Craft/Profit)
+        shuffleCard:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 12, 34)
+        shuffleCard:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -12, 34)
+        shuffleCard:SetHeight(56)
+    else
+        shuffleCard:SetSize(330, 56)
+        shuffleCard:SetPoint("TOPLEFT", parent, "BOTTOMLEFT", 0, -2)
+    end
     return shuffleCard
 end
 
-local function RenderShuffleCard(parent, itemLink, numMade, details, craftCost, missingCount)
+local function RenderShuffleCard(parent, itemLink, numMade, details, craftCost, missingCount, isInsideSchematic)
     if type(itemLink) ~= "string" then
         if shuffleCard then shuffleCard:Hide() end
         return
@@ -610,7 +618,7 @@ local function RenderShuffleCard(parent, itemLink, numMade, details, craftCost, 
     end
 
     local deNet = math.floor(model.breakEven * (numMade or 1) + 0.5)
-    local card = EnsureShuffleCard(parent)
+    local card = EnsureShuffleCard(parent, isInsideSchematic)
     card.details = details
     local costStr = (missingCount > 0) and (NS.FormatMoney(craftCost) .. "|cffffaa33*|r") or NS.FormatMoney(craftCost)
     shuffleRefs.line1:SetText(string.format("Craft: %s   |   DE Net (-5%%): %s", costStr, NS.FormatMoney(deNet)))
@@ -699,7 +707,9 @@ local function UpdateModernProfessionsShuffle(recipeID)
         end
     end
 
-    RenderShuffleCard(pf, itemLink, numMade, details, craftCost, missingCount)
+    local targetParent = (pf.CraftingPage and pf.CraftingPage.SchematicForm) or pf
+    local isInside = (targetParent ~= pf)
+    RenderShuffleCard(targetParent, itemLink, numMade, details, craftCost, missingCount, isInside)
     return true
 end
 
