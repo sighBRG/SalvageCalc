@@ -1464,12 +1464,8 @@ RefreshBuyQueueUI = function()
                             removed = removed + 1
                         end
                     end
-                    for idx = #scannedDeals, 1, -1 do
-                        if scannedDeals[idx].itemID == e.itemID then
-                            table.remove(scannedDeals, idx)
-                        end
-                    end
-                    NS.PrintMsg(string.format("Blacklisted |cffffd100%s|r (ID %d) — removed %d listing(s). Manage in DE Queue.",
+                    -- Keep entries in scannedDeals so un-blacklisting restores them instantly without re-scanning
+                    NS.PrintMsg(string.format("Blacklisted |cffffd100%s|r (ID %d) — removed %d listing(s). Manage in Blacklist / DE Queue.",
                         e.name or "Item", e.itemID, removed))
                     if type(NS.NotifyBlacklistChanged) == "function" then
                         NS.NotifyBlacklistChanged()
