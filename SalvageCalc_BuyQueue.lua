@@ -523,10 +523,13 @@ local function FinishScan()
     if #buyQueue > 0 then
         PlayReadySound()
     else
+        local minRoi = db.buyMinRoiPct or 0
+        local roiSuffix = (minRoi > 0) and string.format(" and >= %d%% ROI", minRoi) or ""
         NS.PrintMsg(string.format(
-            "Buy Queue scan complete (checked %d AH items) — no profitable items found at >= %ds profit.",
+            "Buy Queue scan complete (checked %d AH items) — no profitable items found at >= %ds profit%s.",
             lastScanChecked,
-            lastScanProfitSilver
+            lastScanProfitSilver,
+            roiSuffix
         ))
     end
     if RefreshBuyQueueUI then RefreshBuyQueueUI() end
@@ -1306,10 +1309,14 @@ UpdateBuyStatusText = function()
     if #buyQueue > 0 then
         buyRefs.statusText:SetText(string.format("|cff40ff40Scan complete — found |cffffffff%d|r profitable deals! Click Buy Next or Start / Watch.|r", #buyQueue))
     elseif lastScanDone then
+        local d = GetDB()
+        local minRoi = d.buyMinRoiPct or 0
+        local roiSuffix = (minRoi > 0) and string.format(" and >= %d%% ROI", minRoi) or ""
         buyRefs.statusText:SetText(string.format(
-            "|cffffb84dScan complete (checked %d AH items) — no profitable items found at >= %ds profit.|r",
+            "|cffffb84dScan complete (checked %d AH items) — no profitable items found at >= %ds profit%s.|r",
             lastScanChecked,
-            lastScanProfitSilver
+            lastScanProfitSilver,
+            roiSuffix
         ))
     else
         buyRefs.statusText:SetText("|cffaaaaaaReady — click Scan AH to search for profitable deals.|r")
@@ -1574,9 +1581,12 @@ RefreshBuyQueueUI = function()
             if scanState ~= "idle" then
                 buyRefs.emptyText:SetText("Scanning Auction House for profitable deals...")
             elseif lastScanDone then
+                local minRoi = db.buyMinRoiPct or 0
+                local roiSuffix = (minRoi > 0) and string.format(" and >= %d%% ROI", minRoi) or ""
                 buyRefs.emptyText:SetText(string.format(
-                    "No profitable items found at >= %ds profit (checked %d AH items).\nLower Target Profit or enable more brackets and click Re-Scan.",
+                    "No profitable items found at >= %ds profit%s (checked %d AH items).\nLower Target Profit / Min %% or enable more brackets and click Re-Scan.",
                     lastScanProfitSilver,
+                    roiSuffix,
                     lastScanChecked
                 ))
             else
