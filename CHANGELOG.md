@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.5.4 (2026)
+- **NEW — Optional `Safe Mode` (Common Drop Only):**
+  - Added a **`Safe Mode (Common Drop Only)`** toggle under **`Appearance / Options`** (`/sc options`) and **`/sc safe`** (off by default, saved in `SalvageCalcDB.conservativeMode`).
+  - When enabled, Uncommon Armor is valued strictly by its most common drop (**100% Dust**; Weapons: **100% Essence**), ignoring lower-chance Essence/Shard rolls across the Main table, tooltips, and **`Buy Queue`** for a more conservative floor on small batches.
+
 ## v1.5.3 (2026)
 - **Non-Disenchantable Cache Safety Net:**
   - Hardened `IsItemNonDisenchantable()` so an exact match against known non-disenchantable item names (such as *Dreambough Wand*) overrides a cached `false` entry and corrects the cache immediately, preventing crafted wands from slipping into `Buy Queue` if an earlier lookup ran before item info was cached.

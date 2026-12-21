@@ -9,7 +9,7 @@ BINDING_NAME_SALVAGECALC_TOGGLE_MAIN = "Toggle SalvageCalc"
 BINDING_NAME_SALVAGECALC_TOGGLE_BUYQUEUE = "Toggle Buy Queue"
 BINDING_NAME_SALVAGECALC_TOGGLE_DASHBOARD = "Toggle Dashboard"
 
-local ADDON_VERSION = "1.5.3"
+local ADDON_VERSION = "1.5.4"
 local SESSION_TARGET = 200
 local AH_CUT_MULTIPLIER = 0.95
 local DEFAULT_SALVAGER_BONUS = 0.5
@@ -41,7 +41,8 @@ local DEFAULTS = {
     windowOpacity = 0.95,
     showMinimapButton = true,
     minimapAngle = 220,
-    buyIncludeWeapons = false
+    buyIncludeWeapons = false,
+    conservativeMode = false
 }
 
 local db
@@ -677,6 +678,9 @@ local function InitDB()
     if type(db.deBlacklist) ~= "table" then
         db.deBlacklist = {}
     end
+    if type(db.conservativeMode) ~= "boolean" then
+        db.conservativeMode = DEFAULTS.conservativeMode
+    end
     if type(db.deNonDisenchantable) ~= "table" then
         db.deNonDisenchantable = {}
     end
@@ -877,15 +881,32 @@ local function CalculateBracketValues(bracket, overrideBonus, isWeapon)
     local effDust = bracket.avgDust + bonus
     local effEss = bracket.avgEss + bonus
 
-    local dustContrib = dustChance * effDust * priceDust
-    local essContrib = essChance * effEss * priceEss
-    local shardContrib = shardChance * 1.0 * priceShard
+    local conservative = (db and db.conservativeMode) == true
+    local dustContrib, essContrib, shardContrib
+    local hasAnyPrice
+    if conservative then
+        if dustChance >= essChance then
+            dustContrib = 1.0 * effDust * priceDust
+            essContrib = 0
+            shardContrib = 0
+            hasAnyPrice = (priceDust > 0)
+        else
+            dustContrib = 0
+            essContrib = 1.0 * effEss * priceEss
+            shardContrib = 0
+            hasAnyPrice = (priceEss > 0)
+        end
+    else
+        dustContrib = dustChance * effDust * priceDust
+        essContrib = essChance * effEss * priceEss
+        shardContrib = shardChance * 1.0 * priceShard
+        hasAnyPrice = (priceDust > 0) or (priceEss > 0) or (hasShard and priceShard > 0)
+    end
 
     local expectedGross = dustContrib + essContrib + shardContrib
     local breakEven = math.floor(expectedGross * AH_CUT_MULTIPLIER + 0.5)
     local targetProfitCopper = GetTargetProfitCopper()
     local maxBuyout = math.max(0, breakEven - targetProfitCopper)
-    local hasAnyPrice = (priceDust > 0) or (priceEss > 0) or (hasShard and priceShard > 0)
 
     return {
         expectedGross = expectedGross,
@@ -906,7 +927,8 @@ local function CalculateBracketValues(bracket, overrideBonus, isWeapon)
         essContrib = essContrib,
         shardContrib = shardContrib,
         hasAnyPrice = hasAnyPrice,
-        salvagerBonus = bonus
+        salvagerBonus = bonus,
+        conservativeMode = conservative
     }
 end
 
@@ -6406,6 +6428,20 @@ local function HandleSlashCommand(msg)
                     math.floor(GetWindowOpacity() * 100 + 0.5)))
             end
         end
+    elseif cmd == "safe" or cmd == "conservative" then
+        db.conservativeMode = not (db.conservativeMode == true)
+        RefreshAllUI()
+        if type(NS.OnTargetProfitChanged) == "function" then
+            NS.OnTargetProfitChanged()
+        end
+        if type(NS.RefreshOptionsUI) == "function" then
+            NS.RefreshOptionsUI()
+        end
+        if db.conservativeMode then
+            PrintMsg("Safe Mode: |cff40ff40ON|r (valuing common drop only: Dust for Armor, Essence for Weapons).")
+        else
+            PrintMsg("Safe Mode: |cffffd100OFF|r (using standard EV across Dust, Essence, and Shards).")
+        end
     elseif cmd == "resetpos" then
         db.position = nil
         db.dePosition = nil
@@ -6430,7 +6466,7 @@ local function HandleSlashCommand(msg)
         PrintMsg("Window and minimap button positions reset.")
     else
         PrintMsg(
-            "Commands: /salvage (or /sc) — toggle window | buy | de | minimap | tooltips | tooltip | scan | searchall | refresh | profit <silver> | scale <75-200%> | opacity <30-100%> | toggle | resetpos")
+            "Commands: /salvage (or /sc) — toggle window | buy | de | dash | options | safe | minimap | tooltips | tooltip | scan | searchall | refresh | profit <silver> | scale <75-200%> | opacity <30-100%> | toggle | resetpos")
     end
 end
 
