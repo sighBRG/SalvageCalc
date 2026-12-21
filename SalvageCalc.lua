@@ -9,7 +9,7 @@ BINDING_NAME_SALVAGECALC_TOGGLE_MAIN = "Toggle SalvageCalc"
 BINDING_NAME_SALVAGECALC_TOGGLE_BUYQUEUE = "Toggle Buy Queue"
 BINDING_NAME_SALVAGECALC_TOGGLE_DASHBOARD = "Toggle Dashboard"
 
-local ADDON_VERSION = "1.5.6"
+local ADDON_VERSION = "1.5.7"
 local SESSION_TARGET = 200
 local AH_CUT_MULTIPLIER = 0.95
 local DEFAULT_SALVAGER_BONUS = 0.5
@@ -351,7 +351,8 @@ local NON_DISENCHANTABLE_ITEMS = {
     [11287] = true, -- Lesser Magic Wand
     [11288] = true, -- Greater Magic Wand
     [11289] = true, -- Lesser Mystic Wand
-    [11290] = true -- Greater Mystic Wand
+    [11290] = true, -- Greater Mystic Wand
+    [249234] = true -- Dreambough Wand (WoW Forever)
 }
 
 local nonDETooltipState = {

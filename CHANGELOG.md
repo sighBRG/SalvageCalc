@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.5.7 (2026)
+- **Hard-Blocked `Dreambough Wand` by Item ID (`249234`):**
+  - Added **Item ID `249234`** (*Dreambough Wand*) directly to `NON_DISENCHANTABLE_ITEMS`, so it is reliably blocked across **all client languages** (not just English name matching) in `Buy Queue`, `DE Queue`, tooltips, and Auctionator searches.
+
 ## v1.5.6 (2026)
 - **Safer `Safe Mode` Valuation on Weapons:**
   - Updated **`Safe Mode`** to always value items using the **lower-value main drop** (`min(Dust, Essence)`, ignoring Shards) instead of always picking the 75% drop — preventing expensive `100% Essence` spikes on Uncommon Weapons and giving a true conservative floor for both Armor and Weapons.
