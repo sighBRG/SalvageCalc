@@ -1,10 +1,12 @@
 # Changelog
 
+## v1.5.6 (2026)
+- **Safer `Safe Mode` Valuation on Weapons:**
+  - Updated **`Safe Mode`** to always value items using the **lower-value main drop** (`min(Dust, Essence)`, ignoring Shards) instead of always picking the 75% drop — preventing expensive `100% Essence` spikes on Uncommon Weapons and giving a true conservative floor for both Armor and Weapons.
+
 ## v1.5.5 (2026)
 - **Locale-Independent `Arcane Salvager` Buff Detection (Spell ID `1283701`):**
   - Updated `HasArcaneSalvagerBuff()` to match the actual *Boosted Disenchanting* buff aura **Spell ID (`1283701`)**, so `DE Queue` and the `Salvager` buff timer work reliably across **all WoW client languages** (French, German, Spanish, Russian, Korean, Chinese, etc.) without relying on localized buff names.
-- **Safer `Safe Mode` Valuation on Weapons:**
-  - Updated **`Safe Mode`** to always value items using the **lower-value main drop** (`min(Dust, Essence)`, ignoring Shards) instead of always picking the 75% drop — preventing expensive `100% Essence` spikes on Uncommon Weapons and giving a true conservative floor for both Armor and Weapons.
 
 ## v1.5.4 (2026)
 - **NEW — Optional `Safe Mode` (Common Drop Only):**
