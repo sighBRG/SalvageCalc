@@ -7318,6 +7318,9 @@ NS.ApplyAppearance = function()
     if type(NS.RefreshDashboardUI) == "function" then
         NS.RefreshDashboardUI()
     end
+    if type(NS.UpdateCraftShuffleOverlay) == "function" then
+        NS.UpdateCraftShuffleOverlay()
+    end
 end
 
 NS.GetBagsMatValueNet = function()
@@ -7414,6 +7417,9 @@ NS.ResetDEHistory = function(isLifetime)
     RefreshDEHistoryUI()
     if type(NS.RefreshDashboardUI) == "function" then
         NS.RefreshDashboardUI()
+    end
+    if type(NS.UpdateCraftShuffleOverlay) == "function" then
+        NS.UpdateCraftShuffleOverlay()
     end
 end
 

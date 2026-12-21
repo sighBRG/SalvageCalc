@@ -70,6 +70,14 @@ local function RefreshOptionsUI()
     if optRefs.shuffleCheck then
         optRefs.shuffleCheck:SetChecked(db.enableCraftShuffle ~= false)
     end
+    if optRefs.shuffleThemeCheck then
+        optRefs.shuffleThemeCheck:SetChecked(db.craftShuffleUseTheme == true)
+        if db.enableCraftShuffle == false then
+            optRefs.shuffleThemeCheck:Disable()
+        else
+            optRefs.shuffleThemeCheck:Enable()
+        end
+    end
 end
 
 local function OpenColorPicker(r, g, b, onChanged)
@@ -321,6 +329,7 @@ local function CreateOptionsFrame()
         if type(NS.UpdateCraftShuffleOverlay) == "function" then
             NS.UpdateCraftShuffleOverlay()
         end
+        RefreshOptionsUI()
         NS.PrintMsg("Craft Shuffle TradeSkill overlay: " ..
             (db.enableCraftShuffle and "|cff40ff40ON|r" or "|cffff6666OFF|r"))
     end)
@@ -339,7 +348,34 @@ local function CreateOptionsFrame()
 
     local shuffleLabel = optFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     shuffleLabel:SetPoint("LEFT", shuffleCheck, "RIGHT", 4, 0)
-    shuffleLabel:SetText("Craft Shuffle Overlay (Professions)")
+    shuffleLabel:SetText("Craft Shuffle (Professions)")
+
+    local shuffleThemeCheck = CreateFrame("CheckButton", nil, optFrame, "UICheckButtonTemplate")
+    shuffleThemeCheck:SetSize(22, 22)
+    shuffleThemeCheck:SetPoint("LEFT", shuffleLabel, "RIGHT", 12, 0)
+    shuffleThemeCheck:SetScript("OnClick", function(self)
+        local db = GetAppearance()
+        db.craftShuffleUseTheme = self:GetChecked() and true or false
+        if type(NS.UpdateCraftShuffleOverlay) == "function" then
+            NS.UpdateCraftShuffleOverlay()
+        end
+    end)
+    shuffleThemeCheck:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Match Addon Theme", 1, 0.82, 0)
+        GameTooltip:AddLine("Off (default): Blends naturally into Blizzard's dark Professions pane.", 1, 1, 1, true)
+        GameTooltip:AddLine("On: Uses your selected SalvageCalc background, border color, and border style.", 0.75, 0.88, 1.0, true)
+        GameTooltip:Show()
+    end)
+    shuffleThemeCheck:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    optRefs.shuffleThemeCheck = shuffleThemeCheck
+
+    local shuffleThemeLabel = optFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    shuffleThemeLabel:SetPoint("LEFT", shuffleThemeCheck, "RIGHT", 2, 0)
+    shuffleThemeLabel:SetText("Use Theme")
 
     -- Reset to Default button
     local resetBtn = CreateFrame("Button", nil, optFrame, "UIPanelButtonTemplate")
@@ -373,8 +409,10 @@ local function CreateOptionsFrame()
 
     optFrame:SetScript("OnShow", RefreshOptionsUI)
     optFrame:Hide()
+    local OPT_WIDTH_SAFE = optFrame:GetWidth()
+    if OPT_WIDTH_SAFE and OPT_WIDTH_SAFE < 420 then optFrame:SetWidth(420) end
     if type(NS.MakeWindowResizable) == "function" then
-        NS.MakeWindowResizable(optFrame, "options", 360, 468, 720, 620, nil)
+        NS.MakeWindowResizable(optFrame, "options", 420, 468, 720, 620, nil)
     end
     return optFrame
 end

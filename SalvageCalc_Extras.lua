@@ -525,8 +525,10 @@ end
 
 local function ApplyShuffleCardStyle(card, isInsideSchematic)
     if not card or type(card.SetBackdrop) ~= "function" then return end
-    if isInsideSchematic then
-        -- Blend naturally into Blizzard's warm dark Professions pane instead of clashing with theme borders
+    local db = GetDB()
+    local useTheme = (db.craftShuffleUseTheme == true)
+    if isInsideSchematic and not useTheme then
+        -- Blend naturally into Blizzard's warm dark Professions pane (default)
         card:SetBackdrop({
             bgFile = "Interface\\Buttons\\WHITE8x8",
             edgeFile = "Interface\\Buttons\\WHITE8x8",
@@ -540,7 +542,24 @@ local function ApplyShuffleCardStyle(card, isInsideSchematic)
             card:SetBackdropBorderColor(0.46, 0.39, 0.28, 0.38)
         end
     else
-        NS.ApplyBackdrop(card, 0.92, 0.30, 0.36, 0.48)
+        local ap = db.appearance or {}
+        local bgR, bgG, bgB = ap.bgR or 0.06, ap.bgG or 0.07, ap.bgB or 0.10
+        local brR, brG, brB = ap.borderR or 0.30, ap.borderG or 0.36, ap.borderB or 0.48
+        local isFlat = (ap.borderStyle == "flat")
+        card:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8x8",
+            edgeFile = isFlat and "Interface\\Buttons\\WHITE8x8" or "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = not isFlat,
+            tileSize = 16,
+            edgeSize = isFlat and 1 or 14,
+            insets = isFlat and { left = 1, right = 1, top = 1, bottom = 1 } or { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+        if type(card.SetBackdropColor) == "function" then
+            card:SetBackdropColor(bgR, bgG, bgB, math.min(0.95, db.windowOpacity or 0.95))
+        end
+        if type(card.SetBackdropBorderColor) == "function" then
+            card:SetBackdropBorderColor(brR, brG, brB, 0.95)
+        end
     end
 end
 
@@ -554,7 +573,7 @@ local function EnsureShuffleCard(parent, isInsideSchematic)
 
         local hdr = shuffleCard:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         hdr:SetPoint("TOPLEFT", shuffleCard, "TOPLEFT", 10, -8)
-        hdr:SetText("|cffb8d8e8Salvage|r|cffe8c870Calc|r |cffaaaaaa• Craft Shuffle|r")
+        hdr:SetText("|cff55ccffSalvage|r|cffffd100Calc|r |cff88ffaaCraft Shuffle|r")
         shuffleRefs.hdr = hdr
 
         local hideBtn = CreateFrame("Button", nil, shuffleCard)

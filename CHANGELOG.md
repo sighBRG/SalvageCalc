@@ -5,8 +5,9 @@
 
 - **NEW — `Bracket Radar` (`/sc radar`, plus `Radar` buttons in `Buy Queue` & `Dashboard`):**
   - Ranks every **Uncommon Armor**, **Uncommon Weapon**, and **Rare** bracket (`ilvl 26–65`) side by side by **Break-Even**, **Max Buyout**, or **ilvl** — filterable by **`All` / `Armor` / `Weapons` / `Rare`** with 1-click **`Search`** (or **`Queue`**) buttons so you can immediately see where margins are right now.
-- **NEW — `Craft Shuffle` TradeSkill Profit Overlay (`/sc shuffle`):**
-  - Displays a live **SalvageCalc** card under the **TradeSkill** window showing **`Craft Cost`**, **`DE Net (-5%)`**, **`Shuffle Profit`**, and **`ROI %`** with a full per-reagent breakdown on hover.
+- **NEW — `Craft Shuffle` Professions Profit Overlay (`/sc shuffle`):**
+  - Displays a live **SalvageCalc** card tucked cleanly inside the modern **`ProfessionsFrame`** (above *Track Recipe*, with legacy `TradeSkillFrame` fallback) showing **`Craft Cost`**, **`DE Net (-5%)`**, **`Shuffle Profit`**, and **`ROI %`** with a full per-reagent breakdown on hover.
+  - Blends naturally into Blizzard's dark Professions pane by default, with a quick **`x`** hide button on the card and **`Craft Shuffle (Professions)`** + optional **`Use Theme`** toggles in **`Appearance`** (`/sc options`).
   - Reads the **live recipe directly from your client** (works automatically on custom *WoW Forever* recipes with zero hardcoded recipe lists) and caches vendor prices (thread/vials/flux) when visiting merchants.
 - **NEW — `Min %` (ROI) Filter, `Shift+Skip` Blacklist & `Unhide` in `Buy Queue`:**
   - Added a **`Min %`** input next to **`Safe Mode`** so you can filter out low-ROI deals (e.g., only show deals with `>= 15%` Profit %).
@@ -15,7 +16,7 @@
 - **NEW — `Outlier Guard` (`!` Warnings):**
   - Automatically flags manipulated or outlier live AH essence prices (`>1.6x` off the `1 Greater <-> 3 Lesser` ratio) with a gold **`!`** icon and explanatory tooltip in **`Material Prices`**, the **Main Bracket Table**, and **`Bracket Radar`**.
 - **NEW — Discord / Guild Report in `Dashboard` `Export`:**
-  - The **`Export`** modal now includes a ready-to-copy 2-line **Discord / Guild summary** (highlighting DE count, spent, net profit, ROI %, and best bracket) right above the full CSV export.
+  - The **`Export`** modal is now **movable and resizable**, and includes a ready-to-copy 2-line **Discord / Guild summary** (highlighting DE count, spent, net profit, ROI %, and best bracket) right above the full CSV export.
 - **Bug Fix — `Inc. Rare` Valuation Fields:**
   - Exposed `hasAnyPrice`, `breakEven`, and `maxBuyout` directly from `BuildDisenchantTooltipModel()` for Uncommon, Rare, and Epic items (fixing **`Inc. Rare`** in `Buy Queue` as well as powering **`Bracket Radar`** and **`Craft Shuffle`**).
 
