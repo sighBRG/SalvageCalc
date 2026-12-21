@@ -911,6 +911,22 @@ local function CreateDashboardFrame()
         local sum = dashRefs.lastSummary or GatherDashboardData()
         local prof = (sum.spent > 0) and (sum.lootNet - sum.spent) or sum.lootNet
         local roi = (sum.spent > 0) and ((prof / sum.spent) * 100) or 0
+        -- Find best bracket by profit for the Discord/Guild summary
+        local bestLbl, bestProf = nil, nil
+        for lbl, b in pairs(sum.brackets or {}) do
+            local bp = (b.spent or 0) > 0 and ((b.lootNet or 0) - (b.spent or 0)) or (b.lootNet or 0)
+            if bestProf == nil or bp > bestProf then
+                bestLbl = lbl
+                bestProf = bp
+            end
+        end
+        local bestPart = bestLbl and string.format(" • Best: ilvl %s (%s)", bestLbl, FormatGoldShort(bestProf)) or ""
+        local discordLines = {
+            string.format("SalvageCalc (%s): %d DE • Spent %s • Net %s (ROI %+.1f%%)%s",
+                dashRange, sum.deCount or 0, FormatGoldShort(sum.spent), FormatGoldShort(prof), roi, bestPart),
+            string.format("Loot (net): %s • Sold (Mail): %s (%d)",
+                FormatGoldShort(sum.lootNet), FormatGoldShort(sum.soldGold or 0), sum.soldCount or 0),
+        }
         local lines = {
             string.format("=== SalvageCalc Dashboard (%s / %s) ===", dashRange, dashPriceMode),
             string.format("DE'd: %d | Bought: %d | Spent: %s | Loot (net): %s",
@@ -926,7 +942,7 @@ local function CreateDashboardFrame()
         end
         if not dashRefs.exportFrame then
             local ef = CreateFrame("Frame", "SalvageCalcExportFrame", UIParent, backdrop)
-            ef:SetSize(460, 260)
+            ef:SetSize(480, 320)
             ef:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
             ef:SetFrameStrata("DIALOG")
             if ef.SetToplevel then ef:SetToplevel(true) end
@@ -937,24 +953,56 @@ local function CreateDashboardFrame()
             hdr:SetText("|cffffd100Export Summary & CSV (Ctrl+C to copy)|r")
             local cb = CreateFrame("Button", nil, ef, "UIPanelCloseButton")
             cb:SetPoint("TOPRIGHT", ef, "TOPRIGHT", -4, -4)
+            local modeNote = ef:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            modeNote:SetPoint("TOPLEFT", ef, "TOPLEFT", 14, -34)
+            modeNote:SetText("|cff88ccffDiscord / Guild 2-Line Report:|r")
+            local dBox = CreateFrame("EditBox", nil, ef, "InputBoxTemplate")
+            dBox:SetPoint("TOPLEFT", ef, "TOPLEFT", 18, -50)
+            dBox:SetPoint("TOPRIGHT", ef, "TOPRIGHT", -18, -50)
+            dBox:SetHeight(22)
+            dBox:SetAutoFocus(false)
+            dBox:SetScript("OnEscapePressed", function() ef:Hide() end)
+            ef.discordBox = dBox
+            local csvNote = ef:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            csvNote:SetPoint("TOPLEFT", ef, "TOPLEFT", 14, -80)
+            csvNote:SetText("|cff88ccffFull Summary & CSV:|r")
             local sf = CreateFrame("ScrollFrame", "SalvageCalcExportScroll", ef, "UIPanelScrollFrameTemplate")
-            sf:SetPoint("TOPLEFT", ef, "TOPLEFT", 14, -36)
+            sf:SetPoint("TOPLEFT", ef, "TOPLEFT", 14, -98)
             sf:SetPoint("BOTTOMRIGHT", ef, "BOTTOMRIGHT", -32, 14)
             local eb = CreateFrame("EditBox", nil, sf)
             eb:SetMultiLine(true)
             eb:SetFontObject(ChatFontNormal)
-            eb:SetWidth(400)
-            eb:SetAutoFocus(true)
+            eb:SetWidth(420)
+            eb:SetAutoFocus(false)
             eb:SetScript("OnEscapePressed", function() ef:Hide() end)
             sf:SetScrollChild(eb)
             ef.editBox = eb
             dashRefs.exportFrame = ef
         end
+        dashRefs.exportFrame.discordBox:SetText(discordLines[1] .. " | " .. discordLines[2])
         dashRefs.exportFrame.editBox:SetText(table.concat(lines, "\n"))
         dashRefs.exportFrame:Show()
-        dashRefs.exportFrame.editBox:SetFocus()
-        dashRefs.exportFrame.editBox:HighlightText()
+        dashRefs.exportFrame.discordBox:SetFocus()
+        dashRefs.exportFrame.discordBox:HighlightText()
     end)
+
+    local radarBtn = CreateFrame("Button", nil, dashFrame, "UIPanelButtonTemplate")
+    radarBtn:SetSize(56, 22)
+    radarBtn:SetPoint("RIGHT", exportBtn, "LEFT", -6, 0)
+    radarBtn:SetText("Radar")
+    radarBtn:SetScript("OnClick", function()
+        if type(NS.ToggleRadarFrame) == "function" then
+            NS.ToggleRadarFrame()
+        end
+    end)
+    radarBtn:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Bracket Radar (/sc radar)", 1, 0.82, 0)
+        GameTooltip:AddLine("Compare Armor, Weapons & Rare brackets ranked by live margin right now.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    radarBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
     -- Filter Bar
     dashRefs.rangeBtns = {}

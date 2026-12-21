@@ -9,7 +9,7 @@ BINDING_NAME_SALVAGECALC_TOGGLE_MAIN = "Toggle SalvageCalc"
 BINDING_NAME_SALVAGECALC_TOGGLE_BUYQUEUE = "Toggle Buy Queue"
 BINDING_NAME_SALVAGECALC_TOGGLE_DASHBOARD = "Toggle Dashboard"
 
-local ADDON_VERSION = "1.5.7"
+local ADDON_VERSION = "1.6.0"
 local SESSION_TARGET = 200
 local AH_CUT_MULTIPLIER = 0.95
 local DEFAULT_SALVAGER_BONUS = 0.5
@@ -2126,7 +2126,10 @@ local function BuildDisenchantTooltipModel(quality, ilvl, isWeapon)
             subLabel = string.format("%s, ilvl %d-%d", typeLabel, bracket.minIlvl, bracket.maxIlvl),
             mats = mats,
             vals = vals,
-            emptyLabel = "Arcane Salvager (net):"
+            emptyLabel = "Arcane Salvager (net):",
+            hasAnyPrice = activeValues.hasAnyPrice,
+            breakEven = activeValues.breakEven,
+            maxBuyout = activeValues.maxBuyout,
         }
     end
 
@@ -2207,13 +2210,14 @@ local function BuildDisenchantTooltipModel(quality, ilvl, isWeapon)
     end
 
     local vals = nil
+    local modelBreakEven, modelMaxBuyout = 0, 0
     if hasAnyPrice then
         local grossRounded = math.floor(expectedGross + 0.5)
-        local breakEven = math.floor(expectedGross * AH_CUT_MULTIPLIER + 0.5)
-        local maxBuyout = math.max(0, breakEven - GetTargetProfitCopper())
+        modelBreakEven = math.floor(expectedGross * AH_CUT_MULTIPLIER + 0.5)
+        modelMaxBuyout = math.max(0, modelBreakEven - GetTargetProfitCopper())
         vals = {{"Market Value (AH):", FormatMoney(grossRounded), 1.00, 0.85, 0.35},
-                {"Disenchant (net -5%):", FormatMoney(breakEven), 0.40, 0.85, 1.00},
-                {string.format("Max Buyout (%ds profit):", profitSilver), FormatMoney(maxBuyout), 0.25, 1.00, 0.45}}
+                {"Disenchant (net -5%):", FormatMoney(modelBreakEven), 0.40, 0.85, 1.00},
+                {string.format("Max Buyout (%ds profit):", profitSilver), FormatMoney(modelMaxBuyout), 0.25, 1.00, 0.45}}
     end
 
     local qualTag = (quality == 4) and "|cffb84dffEpic|r" or "|cff2880ffRare|r"
@@ -2221,7 +2225,10 @@ local function BuildDisenchantTooltipModel(quality, ilvl, isWeapon)
         subLabel = string.format("%s, ilvl %s", qualTag, rangeLabel),
         mats = mats,
         vals = vals,
-        emptyLabel = "Disenchant (net -5%):"
+        emptyLabel = "Disenchant (net -5%):",
+        hasAnyPrice = hasAnyPrice,
+        breakEven = modelBreakEven,
+        maxBuyout = modelMaxBuyout,
     }
 end
 
@@ -2718,7 +2725,8 @@ local function UpdateBracketTableUI()
             local wepValues = CalculateBracketValues(bracket, nil, true)
             row.values = values
             row.weaponValues = wepValues
-            row.ilvlText:SetText(string.format("%d-%d", bracket.minIlvl, bracket.maxIlvl))
+            local isOutlier = type(NS.GetBracketOutlierWarning) == "function" and NS.GetBracketOutlierWarning(bracket, false)
+            row.ilvlText:SetText(string.format("%d-%d%s", bracket.minIlvl, bracket.maxIlvl, isOutlier and " |cffffaa00!|r" or ""))
             row.reqText:SetText(string.format("%d-%d", bracket.minReq, bracket.maxReq))
 
             if values.hasAnyPrice then
@@ -2742,7 +2750,9 @@ local function UpdateMaterialDrawerUI()
         local row = materialRows[i]
         if row then
             row.icon:SetTexture(SafeGetItemIcon(mat.id))
-            row.nameText:SetText(SafeGetItemName(mat.id))
+            local matName = SafeGetItemName(mat.id)
+            local isOutlier = type(NS.GetEssenceOutlierWarning) == "function" and NS.GetEssenceOutlierWarning(mat.id)
+            row.nameText:SetText((isOutlier and "|cffffaa00!|r " or "") .. matName)
 
             local live = livePrices[mat.id]
             if live and live > 0 then
@@ -2958,6 +2968,12 @@ local function RefreshAllUI()
     UpdateSessionCounterUI()
     UpdateBracketTableUI()
     UpdateMaterialDrawerUI()
+    if type(NS.RefreshRadarUI) == "function" then
+        NS.RefreshRadarUI()
+    end
+    if type(NS.UpdateCraftShuffleOverlay) == "function" then
+        NS.UpdateCraftShuffleOverlay()
+    end
 end
 
 local function SetTargetProfitSilver(newVal)
@@ -3034,6 +3050,13 @@ local function ShowBracketRowTooltip(row)
     elseif bracket.risk == "Medium" then
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("Medium Variance: Moderate Essence/Shard value share.", 1.0, 0.82, 0.0, true)
+    end
+    if type(NS.GetBracketOutlierWarning) == "function" then
+        local isOut, outMsg = NS.GetBracketOutlierWarning(bracket, false)
+        if isOut and outMsg then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("|cffffaa33" .. outMsg .. "|r", 1.0, 0.75, 0.25, true)
+        end
     end
     GameTooltip:Show()
 end
@@ -6480,6 +6503,17 @@ local function HandleSlashCommand(msg)
                     math.floor(GetWindowOpacity() * 100 + 0.5)))
             end
         end
+    elseif cmd == "radar" then
+        if type(NS.ToggleRadarFrame) == "function" then
+            NS.ToggleRadarFrame()
+        end
+    elseif cmd == "shuffle" or cmd == "craft" then
+        db.enableCraftShuffle = (db.enableCraftShuffle == false) and true or false
+        if type(NS.UpdateCraftShuffleOverlay) == "function" then
+            NS.UpdateCraftShuffleOverlay()
+        end
+        PrintMsg("Craft Shuffle TradeSkill overlay: " ..
+            (db.enableCraftShuffle and "|cff40ff40ON|r" or "|cffff6666OFF|r"))
     elseif cmd == "safe" or cmd == "conservative" then
         db.conservativeMode = not (db.conservativeMode == true)
         RefreshAllUI()
@@ -6518,7 +6552,7 @@ local function HandleSlashCommand(msg)
         PrintMsg("Window and minimap button positions reset.")
     else
         PrintMsg(
-            "Commands: /salvage (or /sc) — toggle window | buy | de | dash | options | safe | minimap | tooltips | tooltip | scan | searchall | refresh | profit <silver> | scale <75-200%> | opacity <30-100%> | toggle | resetpos")
+            "Commands: /salvage (or /sc) — toggle window | buy | de | dash | radar | shuffle | options | safe | minimap | tooltips | tooltip | scan | searchall | refresh | profit <silver> | scale <75-200%> | opacity <30-100%> | toggle | resetpos")
     end
 end
 
@@ -7094,6 +7128,8 @@ NS.BACKDROP_TEMPLATE = BACKDROP_TEMPLATE
 NS.FALLBACK_ICON = FALLBACK_ICON
 NS.SESSION_TARGET = SESSION_TARGET
 NS.BRACKETS = BRACKETS
+NS.LESSER_TO_GREATER = LESSER_TO_GREATER
+NS.TriggerBracketSearch = TriggerBracketSearch
 NS.GetDB = function()
     if not db then
         InitDB()
@@ -7268,6 +7304,8 @@ NS.ApplyAppearance = function()
         _G.SalvageCalcBuyQueueFrame,
         _G.SalvageCalcDashboardFrame,
         _G.SalvageCalcOptionsFrame,
+        _G.SalvageCalcRadarFrame,
+        _G.SalvageCalcShuffleCard,
     }
     local uiScale = db.uiScale or DEFAULTS.uiScale
     for _, root in ipairs(targetFrames) do

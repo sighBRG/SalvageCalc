@@ -1,0 +1,708 @@
+local ADDON_NAME, NS = ...
+ADDON_NAME = ADDON_NAME or "SalvageCalc"
+NS = NS or {}
+
+-------------------------------------------------------------------------------
+-- Shared Outlier Guard (flags inflated Lesser/Greater essence pairs)
+-------------------------------------------------------------------------------
+local OUTLIER_RATIO = 1.6
+
+local function GetDB()
+    return (NS.GetDB and NS.GetDB()) or SalvageCalcDB or {}
+end
+
+local function CheckEssenceOutlier(itemID)
+    local l2g = NS.LESSER_TO_GREATER
+    if not itemID or type(l2g) ~= "table" or type(NS.GetEffectivePrice) ~= "function" then
+        return false, nil
+    end
+    local lesserID, greaterID
+    if l2g[itemID] then
+        lesserID = itemID
+        greaterID = l2g[itemID]
+    else
+        for lID, gID in pairs(l2g) do
+            if gID == itemID then
+                lesserID = lID
+                greaterID = gID
+                break
+            end
+        end
+    end
+    if not lesserID or not greaterID then
+        return false, nil
+    end
+
+    local pL, srcL = NS.GetEffectivePrice(lesserID)
+    local pG, srcG = NS.GetEffectivePrice(greaterID)
+    -- Only flag when both come from live AH (manual overrides are intentional)
+    if srcL ~= "ah" or srcG ~= "ah" or pL <= 0 or pG <= 0 then
+        return false, nil
+    end
+
+    local impliedLesser = pG / 3
+    if itemID == lesserID and pL > impliedLesser * OUTLIER_RATIO then
+        local ratio = pL / impliedLesser
+        return true, string.format("Outlier: %.1fx higher than 1/3 Greater (%s). Consider overriding or splitting Greater.",
+            ratio, NS.FormatMoney(math.floor(impliedLesser + 0.5)))
+    end
+    if itemID == greaterID and pG > (pL * 3) * OUTLIER_RATIO then
+        local impliedGreater = pL * 3
+        local ratio = pG / impliedGreater
+        return true, string.format("Outlier: %.1fx higher than 3x Lesser (%s). Consider overriding or combining Lesser.",
+            ratio, NS.FormatMoney(math.floor(impliedGreater + 0.5)))
+    end
+    return false, nil
+end
+
+local function CheckBracketOutlier(bracket, isWeapon)
+    if not bracket then return false, nil end
+    local essID = (isWeapon and bracket.weaponEssID) or bracket.essID
+    return CheckEssenceOutlier(essID)
+end
+
+NS.GetEssenceOutlierWarning = CheckEssenceOutlier
+NS.GetBracketOutlierWarning = CheckBracketOutlier
+
+-------------------------------------------------------------------------------
+-- Bracket Radar Window (/sc radar)
+-------------------------------------------------------------------------------
+local RADAR_WIDTH = 560
+local RADAR_HEIGHT = 420
+local radarFrame = nil
+local radarRows = {}
+local radarRefs = {}
+local radarFilter = "all"     -- "all" | "armor" | "weapon" | "rare"
+local radarSort = "value"     -- "value" | "maxbuy" | "ilvl"
+
+local function CollectRadarEntries()
+    local entries = {}
+    local brackets = NS.BRACKETS or {}
+    for _, b in ipairs(brackets) do
+        local midIlvl = math.floor((b.minIlvl + b.maxIlvl) / 2)
+
+        if radarFilter == "all" or radarFilter == "armor" then
+            local v = NS.CalculateBracketValues(b, nil, false)
+            if v then
+                local isOut, outMsg = CheckBracketOutlier(b, false)
+                table.insert(entries, {
+                    kind = "armor",
+                    kindLabel = "|cff40ff40Armor|r",
+                    ilvlLabel = string.format("%d-%d", b.minIlvl, b.maxIlvl),
+                    reqLabel = string.format("%d-%d", b.minReq, b.maxReq),
+                    sortIlvl = b.minIlvl,
+                    breakEven = v.breakEven or 0,
+                    maxBuyout = v.maxBuyout or 0,
+                    hasAnyPrice = v.hasAnyPrice,
+                    bracket = b,
+                    isWeapon = false,
+                    outlier = isOut,
+                    outlierMsg = outMsg,
+                    risk = b.risk,
+                    model = v,
+                })
+            end
+        end
+
+        if radarFilter == "all" or radarFilter == "weapon" then
+            local v = NS.CalculateBracketValues(b, nil, true)
+            if v then
+                local isOut, outMsg = CheckBracketOutlier(b, true)
+                table.insert(entries, {
+                    kind = "weapon",
+                    kindLabel = "|cff55ccffWeapon|r",
+                    ilvlLabel = string.format("%d-%d", b.minIlvl, b.maxIlvl),
+                    reqLabel = string.format("%d-%d", b.minReq, b.maxReq),
+                    sortIlvl = b.minIlvl,
+                    breakEven = v.breakEven or 0,
+                    maxBuyout = v.maxBuyout or 0,
+                    hasAnyPrice = v.hasAnyPrice,
+                    bracket = b,
+                    isWeapon = true,
+                    outlier = isOut,
+                    outlierMsg = outMsg,
+                    risk = b.risk,
+                    model = v,
+                })
+            end
+        end
+
+        if (radarFilter == "all" or radarFilter == "rare") and type(NS.GetDisenchantValuation) == "function" then
+            local rv = NS.GetDisenchantValuation(3, midIlvl, false)
+            if rv and rv.hasAnyPrice then
+                local targetCopper = (NS.GetTargetProfitCopper and NS.GetTargetProfitCopper()) or 0
+                local be = rv.breakEven or 0
+                table.insert(entries, {
+                    kind = "rare",
+                    kindLabel = "|cff3399ffRare|r",
+                    ilvlLabel = string.format("%d-%d", b.minIlvl, b.maxIlvl),
+                    reqLabel = string.format("%d-%d", b.minReq, b.maxReq),
+                    sortIlvl = b.minIlvl,
+                    breakEven = be,
+                    maxBuyout = math.max(0, be - targetCopper),
+                    hasAnyPrice = true,
+                    bracket = b,
+                    isWeapon = false,
+                    outlier = false,
+                    outlierMsg = nil,
+                    risk = "Rare",
+                    model = rv,
+                })
+            end
+        end
+    end
+
+    table.sort(entries, function(a, b)
+        if radarSort == "ilvl" then
+            if a.sortIlvl ~= b.sortIlvl then return a.sortIlvl > b.sortIlvl end
+            return a.breakEven > b.breakEven
+        elseif radarSort == "maxbuy" then
+            if a.maxBuyout ~= b.maxBuyout then return a.maxBuyout > b.maxBuyout end
+            return a.breakEven > b.breakEven
+        else
+            if a.breakEven ~= b.breakEven then return a.breakEven > b.breakEven end
+            return a.sortIlvl > b.sortIlvl
+        end
+    end)
+
+    return entries
+end
+
+local function RefreshRadarUI()
+    if not radarFrame or not radarFrame:IsShown() then return end
+
+    for id, btn in pairs(radarRefs.filterBtns or {}) do
+        local fs = btn:GetFontString()
+        if id == radarFilter then
+            btn:Disable()
+            if fs then fs:SetTextColor(0.45, 1.0, 0.45) end
+        else
+            btn:Enable()
+            if fs then fs:SetTextColor(1.0, 0.82, 0.0) end
+        end
+    end
+    if radarRefs.sortBtn then
+        if radarSort == "ilvl" then
+            radarRefs.sortBtn:SetText("Sort: ilvl")
+        elseif radarSort == "maxbuy" then
+            radarRefs.sortBtn:SetText("Sort: Max Buy")
+        else
+            radarRefs.sortBtn:SetText("Sort: Value")
+        end
+    end
+    if radarRefs.modeNote then
+        local db = GetDB()
+        local parts = {}
+        table.insert(parts, db.salvagerActive and "|cff40ff40Salvager ON|r" or "|cff888888Salvager OFF|r")
+        if db.conservativeMode then
+            table.insert(parts, "|cffffd100Safe Mode ON|r")
+        end
+        table.insert(parts, string.format("Target Profit: |cffffffff%ds|r", math.floor((db.targetProfitSilver or 0) + 0.5)))
+        radarRefs.modeNote:SetText(table.concat(parts, "  •  "))
+    end
+
+    local entries = CollectRadarEntries()
+    local scrollChild = radarRefs.scrollChild
+    local rowH = 22
+    local contentW = math.max(360, (radarRefs.scrollFrame and radarRefs.scrollFrame:GetWidth() or (RADAR_WIDTH - 46)) - 4)
+    scrollChild:SetWidth(contentW)
+
+    for i, e in ipairs(entries) do
+        local row = radarRows[i]
+        if not row then
+            row = CreateFrame("Frame", nil, scrollChild)
+            row:SetHeight(rowH)
+            row:EnableMouse(true)
+
+            local bg = row:CreateTexture(nil, "BACKGROUND")
+            bg:SetAllPoints(row)
+            row.bg = bg
+
+            local rankText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            rankText:SetPoint("LEFT", row, "LEFT", 6, 0)
+            rankText:SetWidth(22)
+            rankText:SetJustifyH("RIGHT")
+            row.rankText = rankText
+
+            local kindText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            kindText:SetPoint("LEFT", rankText, "RIGHT", 8, 0)
+            kindText:SetWidth(58)
+            kindText:SetJustifyH("LEFT")
+            if kindText.SetWordWrap then kindText:SetWordWrap(false) end
+            if kindText.SetMaxLines then kindText:SetMaxLines(1) end
+            row.kindText = kindText
+
+            local ilvlText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            ilvlText:SetPoint("LEFT", kindText, "RIGHT", 6, 0)
+            ilvlText:SetWidth(52)
+            ilvlText:SetJustifyH("LEFT")
+            row.ilvlText = ilvlText
+
+            local warnText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            warnText:SetPoint("LEFT", ilvlText, "RIGHT", 2, 0)
+            warnText:SetWidth(16)
+            warnText:SetJustifyH("CENTER")
+            row.warnText = warnText
+
+            local searchBtn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+            searchBtn:SetSize(64, 18)
+            searchBtn:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+            searchBtn:SetText("Search")
+            searchBtn:SetScript("OnClick", function(self)
+                local entry = self:GetParent().entry
+                if not entry then return end
+                if entry.kind == "rare" then
+                    if type(NS.ToggleBuyQueueFrame) == "function" then
+                        NS.ToggleBuyQueueFrame(true)
+                    end
+                    NS.PrintMsg("Enable |cffffd100Inc. Rare|r in Buy Queue to scan Rare gear.")
+                elseif type(NS.TriggerBracketSearch) == "function" then
+                    NS.TriggerBracketSearch(entry.bracket)
+                end
+            end)
+            row.searchBtn = searchBtn
+
+            local maxBuyText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            maxBuyText:SetPoint("RIGHT", searchBtn, "LEFT", -10, 0)
+            maxBuyText:SetWidth(94)
+            maxBuyText:SetJustifyH("RIGHT")
+            row.maxBuyText = maxBuyText
+
+            local valText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            valText:SetPoint("RIGHT", maxBuyText, "LEFT", -10, 0)
+            valText:SetWidth(94)
+            valText:SetJustifyH("RIGHT")
+            row.valText = valText
+
+            row:SetScript("OnEnter", function(self)
+                local entry = self.entry
+                if not GameTooltip or not entry then return end
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(string.format("%s — ilvl %s (Req %s)", entry.kindLabel, entry.ilvlLabel, entry.reqLabel), 1, 0.82, 0)
+                GameTooltip:AddDoubleLine("Break-Even (-5% AH):", NS.FormatMoney(entry.breakEven), 0.4, 0.85, 1.0, 1, 1, 1)
+                GameTooltip:AddDoubleLine("Max Buyout:", NS.FormatMoney(entry.maxBuyout), 0.25, 1.0, 0.45, 1, 1, 1)
+                if entry.outlier and entry.outlierMsg then
+                    GameTooltip:AddLine(" ")
+                    GameTooltip:AddLine("|cffffaa33" .. entry.outlierMsg .. "|r", 1, 0.75, 0.25, true)
+                end
+                GameTooltip:Show()
+            end)
+            row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+
+            radarRows[i] = row
+        end
+
+        row.entry = e
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -(i - 1) * rowH)
+        row:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", 0, -(i - 1) * rowH)
+        if i <= 3 and e.hasAnyPrice and e.maxBuyout > 0 then
+            NS.SafeSetColorTexture(row.bg, 0.14, 0.26, 0.18, 0.55)
+        elseif i % 2 == 0 then
+            NS.SafeSetColorTexture(row.bg, 0.12, 0.14, 0.19, 0.45)
+        else
+            NS.SafeSetColorTexture(row.bg, 0.08, 0.09, 0.13, 0.28)
+        end
+
+        row.rankText:SetText(i <= 3 and ("|cffffd100" .. i .. ".|r") or (tostring(i) .. "."))
+        row.kindText:SetText(e.kindLabel)
+        row.ilvlText:SetText(e.ilvlLabel)
+        row.warnText:SetText(e.outlier and "|cffffaa00!|r" or "")
+        if e.hasAnyPrice then
+            row.valText:SetText(NS.FormatMoney(e.breakEven))
+            row.maxBuyText:SetText("|cff40ff40" .. NS.FormatMoney(e.maxBuyout) .. "|r")
+        else
+            row.valText:SetText("|cff888888N/A|r")
+            row.maxBuyText:SetText("|cff888888N/A|r")
+        end
+        row.searchBtn:SetText(e.kind == "rare" and "Queue" or "Search")
+        row:Show()
+    end
+
+    for i = #entries + 1, #radarRows do
+        radarRows[i]:Hide()
+    end
+    scrollChild:SetHeight(math.max(1, #entries * rowH))
+end
+
+local function CreateRadarFrame()
+    if radarFrame then return radarFrame end
+    local db = GetDB()
+
+    radarFrame = CreateFrame("Frame", "SalvageCalcRadarFrame", UIParent, NS.BACKDROP_TEMPLATE)
+    radarFrame:SetSize(RADAR_WIDTH, RADAR_HEIGHT)
+    radarFrame:SetScale(db.uiScale or 1.0)
+    radarFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
+    radarFrame:SetFrameStrata("HIGH")
+    if radarFrame.SetToplevel then radarFrame:SetToplevel(true) end
+    radarFrame:SetMovable(true)
+    radarFrame:EnableMouse(true)
+    radarFrame:RegisterForDrag("LeftButton")
+    radarFrame:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    radarFrame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    radarFrame:SetClampedToScreen(true)
+    NS.ApplyBackdrop(radarFrame, 0.96, 0.30, 0.36, 0.48)
+    tinsert(UISpecialFrames, "SalvageCalcRadarFrame")
+
+    local icon = radarFrame:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(20, 20)
+    icon:SetPoint("TOPLEFT", radarFrame, "TOPLEFT", 12, -10)
+    icon:SetTexture("Interface\\AddOns\\SalvageCalc\\icon")
+    icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
+
+    local title = radarFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+    title:SetText("|cff55ccffSalvage|r|cffffd100Calc|r |cff88ffaaBracket Radar|r")
+
+    local closeBtn = CreateFrame("Button", nil, radarFrame, "UIPanelCloseButton")
+    closeBtn:SetPoint("TOPRIGHT", radarFrame, "TOPRIGHT", -4, -4)
+
+    local sortBtn = CreateFrame("Button", nil, radarFrame, "UIPanelButtonTemplate")
+    sortBtn:SetSize(92, 22)
+    sortBtn:SetPoint("RIGHT", closeBtn, "LEFT", -4, 0)
+    sortBtn:SetScript("OnClick", function()
+        if radarSort == "value" then
+            radarSort = "maxbuy"
+        elseif radarSort == "maxbuy" then
+            radarSort = "ilvl"
+        else
+            radarSort = "value"
+        end
+        RefreshRadarUI()
+    end)
+    radarRefs.sortBtn = sortBtn
+
+    radarRefs.filterBtns = {}
+    local filters = {
+        { id = "all", label = "All", w = 44 },
+        { id = "armor", label = "Armor", w = 56 },
+        { id = "weapon", label = "Weapons", w = 68 },
+        { id = "rare", label = "Rare", w = 48 },
+    }
+    local prev = nil
+    for _, f in ipairs(filters) do
+        local b = CreateFrame("Button", nil, radarFrame, "UIPanelButtonTemplate")
+        b:SetSize(f.w, 20)
+        if not prev then
+            b:SetPoint("TOPLEFT", radarFrame, "TOPLEFT", 12, -40)
+        else
+            b:SetPoint("LEFT", prev, "RIGHT", 4, 0)
+        end
+        b:SetText(f.label)
+        b:SetScript("OnClick", function()
+            radarFilter = f.id
+            RefreshRadarUI()
+        end)
+        radarRefs.filterBtns[f.id] = b
+        prev = b
+    end
+
+    local modeNote = radarFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    modeNote:SetPoint("RIGHT", radarFrame, "RIGHT", -14, 0)
+    modeNote:SetPoint("TOP", prev, "TOP", 0, -4)
+    radarRefs.modeNote = modeNote
+
+    local listBox = CreateFrame("Frame", nil, radarFrame, NS.BACKDROP_TEMPLATE)
+    listBox:SetPoint("TOPLEFT", radarFrame, "TOPLEFT", 12, -68)
+    listBox:SetPoint("BOTTOMRIGHT", radarFrame, "BOTTOMRIGHT", -12, 38)
+    NS.ApplyBackdrop(listBox, 0.55, 0.25, 0.30, 0.40)
+
+    local hdr = CreateFrame("Frame", nil, listBox)
+    hdr:SetHeight(20)
+    hdr:SetPoint("TOPLEFT", listBox, "TOPLEFT", 4, -4)
+    hdr:SetPoint("TOPRIGHT", listBox, "TOPRIGHT", -24, -4)
+    local hBg = hdr:CreateTexture(nil, "BACKGROUND")
+    hBg:SetAllPoints(hdr)
+    NS.SafeSetColorTexture(hBg, 0.16, 0.20, 0.28, 0.70)
+
+    local function MakeHdr(txt, anchor, rel, relAnchor, x)
+        local fs = hdr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        fs:SetPoint(anchor, rel, relAnchor, x, 0)
+        fs:SetText(txt)
+        return fs
+    end
+    MakeHdr("#", "LEFT", hdr, "LEFT", 16)
+    MakeHdr("Type", "LEFT", hdr, "LEFT", 38)
+    MakeHdr("ilvl", "LEFT", hdr, "LEFT", 104)
+    MakeHdr("Action", "RIGHT", hdr, "RIGHT", -16)
+    MakeHdr("Max Buyout", "RIGHT", hdr, "RIGHT", -84)
+    MakeHdr("Break-Even", "RIGHT", hdr, "RIGHT", -188)
+
+    local sf = CreateFrame("ScrollFrame", "SalvageCalcRadarScroll", listBox, "UIPanelScrollFrameTemplate")
+    sf:SetPoint("TOPLEFT", listBox, "TOPLEFT", 4, -26)
+    sf:SetPoint("BOTTOMRIGHT", listBox, "BOTTOMRIGHT", -26, 6)
+    local sc = CreateFrame("Frame", nil, sf)
+    sc:SetSize(RADAR_WIDTH - 56, 1)
+    sf:SetScrollChild(sc)
+    radarRefs.scrollFrame = sf
+    radarRefs.scrollChild = sc
+
+    local footNote = radarFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    footNote:SetPoint("BOTTOMLEFT", radarFrame, "BOTTOMLEFT", 14, 14)
+    footNote:SetText("|cffffaa00!|r = Essence outlier detected (>1.6x Greater/Lesser ratio)")
+
+    local openBuyBtn = CreateFrame("Button", nil, radarFrame, "UIPanelButtonTemplate")
+    openBuyBtn:SetSize(96, 22)
+    openBuyBtn:SetPoint("BOTTOMRIGHT", radarFrame, "BOTTOMRIGHT", -18, 10)
+    openBuyBtn:SetText("Buy Queue")
+    openBuyBtn:SetScript("OnClick", function()
+        if type(NS.ToggleBuyQueueFrame) == "function" then
+            NS.ToggleBuyQueueFrame(true)
+        end
+    end)
+
+    radarFrame:SetScript("OnShow", RefreshRadarUI)
+    radarFrame:Hide()
+    if type(NS.MakeWindowResizable) == "function" then
+        NS.MakeWindowResizable(radarFrame, "radar", 460, 260, 900, 720, function()
+            RefreshRadarUI()
+        end)
+    end
+    return radarFrame
+end
+
+local function ToggleRadarFrame(forceState)
+    local f = CreateRadarFrame()
+    if forceState == true then
+        f:Show()
+    elseif forceState == false then
+        f:Hide()
+    elseif f:IsShown() then
+        f:Hide()
+    else
+        f:Show()
+    end
+end
+
+NS.ToggleRadarFrame = ToggleRadarFrame
+NS.RefreshRadarUI = RefreshRadarUI
+
+-------------------------------------------------------------------------------
+-- Craft Shuffle Profit Overlay (reads live TradeSkill recipe — zero hardcode!)
+-------------------------------------------------------------------------------
+local shuffleCard = nil
+local shuffleRefs = {}
+
+local function GetReagentPrice(itemID)
+    local db = GetDB()
+    if type(db.vendorPrices) == "table" and type(db.vendorPrices[itemID]) == "number" and db.vendorPrices[itemID] > 0 then
+        local ah = (type(NS.GetEffectivePrice) == "function" and NS.GetEffectivePrice(itemID)) or 0
+        if ah > 0 and ah < db.vendorPrices[itemID] then
+            return ah, "ah"
+        end
+        return db.vendorPrices[itemID], "vendor"
+    end
+    if type(NS.GetEffectivePrice) == "function" then
+        local p, src = NS.GetEffectivePrice(itemID)
+        if p and p > 0 then
+            return p, src
+        end
+    end
+    return 0, "none"
+end
+
+local function CacheMerchantPrices()
+    if type(GetMerchantNumItems) ~= "function" or type(GetMerchantItemInfo) ~= "function" or type(GetMerchantItemLink) ~= "function" then
+        return
+    end
+    local db = GetDB()
+    if type(db.vendorPrices) ~= "table" then db.vendorPrices = {} end
+    local okN, num = pcall(GetMerchantNumItems)
+    if not okN or type(num) ~= "number" then return end
+    for i = 1, num do
+        local okLink, link = pcall(GetMerchantItemLink, i)
+        if okLink and type(link) == "string" then
+            local id = tonumber(link:match("item:(%d+)"))
+            if id then
+                local okI, _, _, price, qty = pcall(GetMerchantItemInfo, i)
+                if okI and type(price) == "number" and price > 0 and type(qty) == "number" and qty > 0 then
+                    db.vendorPrices[id] = math.floor(price / qty + 0.5)
+                end
+            end
+        end
+    end
+end
+
+local function EnsureShuffleCard(parent)
+    if shuffleCard then
+        shuffleCard:SetParent(parent)
+        shuffleCard:ClearAllPoints()
+        shuffleCard:SetPoint("TOPLEFT", parent, "BOTTOMLEFT", 0, -2)
+        return shuffleCard
+    end
+
+    shuffleCard = CreateFrame("Frame", "SalvageCalcShuffleCard", parent, NS.BACKDROP_TEMPLATE)
+    shuffleCard:SetSize(330, 56)
+    shuffleCard:SetPoint("TOPLEFT", parent, "BOTTOMLEFT", 0, -2)
+    shuffleCard:SetFrameStrata("HIGH")
+    if shuffleCard.SetToplevel then shuffleCard:SetToplevel(true) end
+    shuffleCard:EnableMouse(true)
+    NS.ApplyBackdrop(shuffleCard, 0.96, 0.30, 0.36, 0.48)
+
+    local hdr = shuffleCard:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    hdr:SetPoint("TOPLEFT", shuffleCard, "TOPLEFT", 10, -8)
+    hdr:SetText("|cff55ccffSalvage|r|cffffd100Calc|r |cff88ffaaCraft Shuffle|r")
+    shuffleRefs.hdr = hdr
+
+    local line1 = shuffleCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    line1:SetPoint("TOPLEFT", hdr, "BOTTOMLEFT", 0, -4)
+    line1:SetJustifyH("LEFT")
+    shuffleRefs.line1 = line1
+
+    local line2 = shuffleCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    line2:SetPoint("TOPLEFT", line1, "BOTTOMLEFT", 0, -3)
+    line2:SetJustifyH("LEFT")
+    shuffleRefs.line2 = line2
+
+    shuffleCard:SetScript("OnEnter", function(self)
+        if not GameTooltip or not self.details then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Craft Shuffle Breakdown", 1, 0.82, 0)
+        for _, r in ipairs(self.details) do
+            local tag = r.src == "vendor" and " |cff88ccff[V]|r"
+                or (r.src == "override" and " |cff55ccff[O]|r"
+                or (r.src == "none" and " |cffff6666[?]|r" or ""))
+            GameTooltip:AddDoubleLine(
+                string.format("%dx %s", r.count, r.name),
+                (r.unit > 0 and NS.FormatMoney(r.unit * r.count) or "|cff888888N/A|r") .. tag,
+                0.9, 0.9, 0.9, 1, 1, 1
+            )
+        end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Visit a vendor once to cache thread/vial/flux prices automatically.", 0.70, 0.82, 1.0, true)
+        GameTooltip:Show()
+    end)
+    shuffleCard:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    shuffleCard:Hide()
+    return shuffleCard
+end
+
+local function UpdateCraftShuffleOverlay()
+    local db = GetDB()
+    if db.enableCraftShuffle == false then
+        if shuffleCard then shuffleCard:Hide() end
+        return
+    end
+    local tsFrame = _G.TradeSkillFrame
+    if not tsFrame or not tsFrame:IsShown() or type(GetTradeSkillSelectionIndex) ~= "function" then
+        if shuffleCard then shuffleCard:Hide() end
+        return
+    end
+
+    local okSel, idx = pcall(GetTradeSkillSelectionIndex)
+    if not okSel or not idx or idx <= 0 then
+        if shuffleCard then shuffleCard:Hide() end
+        return
+    end
+
+    local okLink, itemLink = pcall(GetTradeSkillItemLink, idx)
+    if not okLink or type(itemLink) ~= "string" then
+        if shuffleCard then shuffleCard:Hide() end
+        return
+    end
+
+    local itemID = tonumber(itemLink:match("item:(%d+)"))
+    local name, _, quality, baseIlvl, _, _, _, _, equipLoc, _, sellPrice, classID = NS.SafeGetItemInfo(itemLink)
+    if quality ~= 2 and quality ~= 3 and quality ~= 4 then
+        if shuffleCard then shuffleCard:Hide() end
+        return
+    end
+    if classID ~= 2 and classID ~= 4 then
+        if shuffleCard then shuffleCard:Hide() end
+        return
+    end
+    if NS.IsItemNonDisenchantable and NS.IsItemNonDisenchantable(itemLink, itemID, name, sellPrice, false) then
+        if shuffleCard then shuffleCard:Hide() end
+        return
+    end
+
+    local ilvl = NS.SafeGetDetailedItemLevel(itemLink, baseIlvl) or baseIlvl or 0
+    local isWeapon = (classID == 2)
+    local model = NS.GetDisenchantValuation and NS.GetDisenchantValuation(quality, ilvl, isWeapon)
+    if not model or not model.breakEven or model.breakEven <= 0 then
+        if shuffleCard then shuffleCard:Hide() end
+        return
+    end
+
+    local numMade = 1
+    if type(GetTradeSkillNumMade) == "function" then
+        local okM, minMade, maxMade = pcall(GetTradeSkillNumMade, idx)
+        if okM and type(minMade) == "number" and minMade > 0 then
+            numMade = (type(maxMade) == "number" and maxMade >= minMade) and ((minMade + maxMade) / 2) or minMade
+        end
+    end
+    local deNet = math.floor(model.breakEven * numMade + 0.5)
+
+    local craftCost = 0
+    local missingCount = 0
+    local details = {}
+    local okNumR, numReagents = pcall(GetTradeSkillNumReagents, idx)
+    if okNumR and type(numReagents) == "number" then
+        for r = 1, numReagents do
+            local okRI, rName, _, rCount = pcall(GetTradeSkillReagentInfo, idx, r)
+            local okRL, rLink = pcall(GetTradeSkillReagentItemLink, idx, r)
+            local rID = (okRL and type(rLink) == "string") and tonumber(rLink:match("item:(%d+)")) or nil
+            local cnt = (okRI and type(rCount) == "number" and rCount > 0) and rCount or 1
+            local unit, src = 0, "none"
+            if rID then
+                unit, src = GetReagentPrice(rID)
+            end
+            if unit > 0 then
+                craftCost = craftCost + unit * cnt
+            else
+                missingCount = missingCount + 1
+            end
+            table.insert(details, {
+                name = (okRI and rName) or ("Item #" .. tostring(rID or "?")),
+                count = cnt,
+                unit = unit,
+                src = src,
+            })
+        end
+    end
+
+    local card = EnsureShuffleCard(tsFrame)
+    card.details = details
+    local costStr = (missingCount > 0) and (NS.FormatMoney(craftCost) .. "|cffffaa33*|r") or NS.FormatMoney(craftCost)
+    shuffleRefs.line1:SetText(string.format("Craft: %s   |   DE Net (-5%%): %s", costStr, NS.FormatMoney(deNet)))
+    if craftCost > 0 and missingCount == 0 then
+        local profit = deNet - craftCost
+        local roi = (profit / craftCost) * 100
+        local col = profit >= 0 and "|cff40ff40" or "|cffff5555"
+        local sign = profit >= 0 and "+" or "-"
+        shuffleRefs.line2:SetText(string.format("Shuffle Profit: %s%s%s (%+.1f%%)|r  |cff888888(hover for mats)|r",
+            col, sign, NS.FormatMoney(math.abs(profit)), roi))
+    elseif missingCount > 0 then
+        shuffleRefs.line2:SetText(string.format("|cffffaa33Missing %d reagent price(s) — hover for details|r", missingCount))
+    else
+        shuffleRefs.line2:SetText("|cff888888No reagent pricing available yet|r")
+    end
+    card:Show()
+end
+
+local extrasEventFrame = CreateFrame("Frame")
+NS.SafeRegisterEvent(extrasEventFrame, "MERCHANT_SHOW")
+NS.SafeRegisterEvent(extrasEventFrame, "TRADE_SKILL_SHOW")
+NS.SafeRegisterEvent(extrasEventFrame, "TRADE_SKILL_UPDATE")
+NS.SafeRegisterEvent(extrasEventFrame, "TRADE_SKILL_CLOSE")
+extrasEventFrame:SetScript("OnEvent", function(_, event)
+    if event == "MERCHANT_SHOW" then
+        CacheMerchantPrices()
+    elseif event == "TRADE_SKILL_CLOSE" then
+        if shuffleCard then shuffleCard:Hide() end
+    elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_UPDATE" then
+        if not extrasEventFrame._tsHooked and type(TradeSkillFrame_SetSelection) == "function" then
+            extrasEventFrame._tsHooked = true
+            pcall(hooksecurefunc, "TradeSkillFrame_SetSelection", function()
+                UpdateCraftShuffleOverlay()
+            end)
+        end
+        if C_Timer and type(C_Timer.After) == "function" then
+            C_Timer.After(0.05, UpdateCraftShuffleOverlay)
+        else
+            UpdateCraftShuffleOverlay()
+        end
+    end
+end)
+
+NS.UpdateCraftShuffleOverlay = UpdateCraftShuffleOverlay

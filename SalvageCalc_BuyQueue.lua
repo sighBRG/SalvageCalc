@@ -70,6 +70,9 @@ local function GetDB()
     if type(db.buyGoldReserveGold) ~= "number" or db.buyGoldReserveGold < 0 then
         db.buyGoldReserveGold = 0
     end
+    if type(db.buyMinRoiPct) ~= "number" or db.buyMinRoiPct < 0 then
+        db.buyMinRoiPct = 0
+    end
     if db.buySortMode ~= "profit" and db.buySortMode ~= "profitPct" and db.buySortMode ~= "price" then
         db.buySortMode = "profit"
     end
@@ -296,6 +299,13 @@ local function EvaluateDeal(itemRef, itemID, ilvlHint, buyoutPrice, isWeaponHint
     local profit = breakEvenVal - buyoutPrice
     if profit < NS.GetTargetProfitCopper() then
         return nil
+    end
+    local minRoi = db.buyMinRoiPct or 0
+    if minRoi > 0 then
+        local roiPct = (profit / buyoutPrice) * 100
+        if roiPct < minRoi then
+            return nil
+        end
     end
 
     -- Expensive tooltip-based non-DE check only runs on items that actually meet target profit
@@ -1316,6 +1326,21 @@ local function UpdateBuyControlsUI()
     if buyRefs.reserveBox and not buyRefs.reserveBox:HasFocus() then
         buyRefs.reserveBox:SetText(tostring(math.floor((db.buyGoldReserveGold or 0) + 0.5)))
     end
+    if buyRefs.minRoiBox and not buyRefs.minRoiBox:HasFocus() then
+        local mr = db.buyMinRoiPct or 0
+        buyRefs.minRoiBox:SetText(mr > 0 and tostring(mr) or "")
+    end
+    if buyRefs.resetSkippedBtn then
+        local n = 0
+        for _ in pairs(skippedKeys) do n = n + 1 end
+        if n > 0 then
+            buyRefs.resetSkippedBtn:SetText(string.format("Unhide (%d)", n))
+            buyRefs.resetSkippedBtn:Enable()
+        else
+            buyRefs.resetSkippedBtn:SetText("Unhide")
+            buyRefs.resetSkippedBtn:Disable()
+        end
+    end
     if buyRefs.capCheck then
         buyRefs.capCheck:SetChecked(db.buyUseSessionCap)
     end
@@ -1419,7 +1444,27 @@ RefreshBuyQueueUI = function()
             skipBtn:SetText("Skip")
             skipBtn:SetScript("OnClick", function(self)
                 local e = self:GetParent().entry
-                if e then
+                if not e then return end
+                local isShift = type(IsShiftKeyDown) == "function" and IsShiftKeyDown()
+                if isShift and e.itemID then
+                    local d = GetDB()
+                    if type(d.deBlacklist) ~= "table" then d.deBlacklist = {} end
+                    d.deBlacklist[e.itemID] = true
+                    local removed = 0
+                    for idx = #buyQueue, 1, -1 do
+                        if buyQueue[idx].itemID == e.itemID then
+                            table.remove(buyQueue, idx)
+                            removed = removed + 1
+                        end
+                    end
+                    for idx = #scannedDeals, 1, -1 do
+                        if scannedDeals[idx].itemID == e.itemID then
+                            table.remove(scannedDeals, idx)
+                        end
+                    end
+                    NS.PrintMsg(string.format("Blacklisted |cffffd100%s|r (ID %d) — removed %d listing(s). Manage in DE Queue.",
+                        e.name or "Item", e.itemID, removed))
+                else
                     skippedKeys[e.uniqueKey] = true
                     for idx, q in ipairs(buyQueue) do
                         if q.uniqueKey == e.uniqueKey then
@@ -1427,9 +1472,18 @@ RefreshBuyQueueUI = function()
                             break
                         end
                     end
-                    RefreshBuyQueueUI()
                 end
+                RefreshBuyQueueUI()
             end)
+            skipBtn:SetScript("OnEnter", function(self)
+                if not GameTooltip then return end
+                GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+                GameTooltip:SetText("Skip / Blacklist Item", 1, 0.82, 0)
+                GameTooltip:AddLine("Click: Hide this auction for this session.", 1, 1, 1, true)
+                GameTooltip:AddLine("Shift-Click: Permanently blacklist this Item ID (shared with DE Queue).", 1.0, 0.65, 0.35, true)
+                GameTooltip:Show()
+            end)
+            skipBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
             row.skipBtn = skipBtn
 
             local profitText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1645,6 +1699,24 @@ local function CreateBuyQueueFrame()
     end)
     buyRefs.sortBtn = sortBtn
 
+    local radarBtn = CreateFrame("Button", nil, buyFrame, "UIPanelButtonTemplate")
+    radarBtn:SetSize(56, 22)
+    radarBtn:SetPoint("RIGHT", sortBtn, "LEFT", -4, 0)
+    radarBtn:SetText("Radar")
+    radarBtn:SetScript("OnClick", function()
+        if type(NS.ToggleRadarFrame) == "function" then
+            NS.ToggleRadarFrame()
+        end
+    end)
+    radarBtn:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Bracket Radar (/sc radar)", 1, 0.82, 0)
+        GameTooltip:AddLine("Compare Armor, Weapons & Rare brackets ranked by live margin right now.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    radarBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+
     local headerDiv = buyFrame:CreateTexture(nil, "ARTWORK")
     NS.SafeSetColorTexture(headerDiv, 0.35, 0.55, 0.78, 0.45)
     headerDiv:SetHeight(1)
@@ -1655,7 +1727,7 @@ local function CreateBuyQueueFrame()
     local ctrlPanel = CreateFrame("Frame", nil, buyFrame, NS.BACKDROP_TEMPLATE)
     ctrlPanel:SetPoint("TOPLEFT", buyFrame, "TOPLEFT", 12, -44)
     ctrlPanel:SetPoint("TOPRIGHT", buyFrame, "TOPRIGHT", -12, -44)
-    ctrlPanel:SetHeight(86)
+    ctrlPanel:SetHeight(112)
     NS.ApplyBackdrop(ctrlPanel, 0.55, 0.30, 0.35, 0.45)
 
     -- Row 1: Target Profit (synced!) + Gold Reserve + Arcane Salvager (synced!)
@@ -1922,9 +1994,10 @@ local function CreateBuyQueueFrame()
         prevBtn = bBtn
     end
 
+    -- Row 4: Safe Mode + Min ROI % + Unhide Skipped (fits cleanly at all window widths)
     local safeModeCheck = CreateFrame("CheckButton", nil, ctrlPanel, "UICheckButtonTemplate")
     safeModeCheck:SetSize(22, 22)
-    safeModeCheck:SetPoint("LEFT", prevBtn, "RIGHT", 10, 0)
+    safeModeCheck:SetPoint("TOPLEFT", ctrlPanel, "TOPLEFT", 8, -84)
     safeModeCheck:SetScript("OnClick", function(self)
         local d = GetDB()
         d.conservativeMode = self:GetChecked() and true or false
@@ -1953,16 +2026,71 @@ local function CreateBuyQueueFrame()
     safeModeLabel:SetPoint("LEFT", safeModeCheck, "RIGHT", 1, 0)
     safeModeLabel:SetText("Safe Mode")
 
+    local minRoiLabel = ctrlPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    minRoiLabel:SetPoint("LEFT", safeModeLabel, "RIGHT", 10, 0)
+    minRoiLabel:SetText("Min %:")
+
+    local minRoiBox = CreateFrame("EditBox", nil, ctrlPanel, "InputBoxTemplate")
+    minRoiBox:SetSize(34, 18)
+    minRoiBox:SetPoint("LEFT", minRoiLabel, "RIGHT", 6, 0)
+    minRoiBox:SetAutoFocus(false)
+    minRoiBox:SetNumeric(true)
+    minRoiBox:SetMaxLetters(4)
+    minRoiBox:SetJustifyH("CENTER")
+    local function CommitMinRoi(box)
+        local d = GetDB()
+        local val = tonumber(box:GetText()) or 0
+        d.buyMinRoiPct = math.max(0, math.floor(val + 0.5))
+        RebuildQueueFromScannedDeals()
+    end
+    minRoiBox:SetScript("OnEnterPressed", function(self) CommitMinRoi(self); self:ClearFocus() end)
+    minRoiBox:SetScript("OnEditFocusLost", CommitMinRoi)
+    minRoiBox:SetScript("OnEscapePressed", function(self)
+        local d = GetDB()
+        local mr = d.buyMinRoiPct or 0
+        self:SetText(mr > 0 and tostring(mr) or "")
+        self:ClearFocus()
+    end)
+    minRoiBox:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Minimum ROI / Profit %", 1, 0.82, 0)
+        GameTooltip:AddLine("Only show deals with at least this Profit % (profit / buyout * 100). Leave empty or 0 for no minimum.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    minRoiBox:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    buyRefs.minRoiBox = minRoiBox
+
+    local resetSkippedBtn = CreateFrame("Button", nil, ctrlPanel, "UIPanelButtonTemplate")
+    resetSkippedBtn:SetSize(78, 20)
+    resetSkippedBtn:SetPoint("RIGHT", ctrlPanel, "RIGHT", -8, 0)
+    resetSkippedBtn:SetPoint("TOP", safeModeCheck, "TOP", 0, -1)
+    resetSkippedBtn:SetText("Unhide")
+    resetSkippedBtn:SetScript("OnClick", function()
+        skippedKeys = {}
+        RebuildQueueFromScannedDeals()
+        NS.PrintMsg("Cleared skipped Buy Queue auctions.")
+    end)
+    resetSkippedBtn:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Unhide Skipped Auctions", 1, 0.82, 0)
+        GameTooltip:AddLine("Restores auctions hidden with Skip during this session (permanent Blacklist is managed in DE Queue).", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    resetSkippedBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    buyRefs.resetSkippedBtn = resetSkippedBtn
+
     -- Status Banner
     local statusText = buyFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    statusText:SetPoint("TOPLEFT", buyFrame, "TOPLEFT", 14, -136)
-    statusText:SetPoint("TOPRIGHT", buyFrame, "TOPRIGHT", -14, -136)
+    statusText:SetPoint("TOPLEFT", buyFrame, "TOPLEFT", 14, -162)
+    statusText:SetPoint("TOPRIGHT", buyFrame, "TOPRIGHT", -14, -162)
     statusText:SetJustifyH("LEFT")
     buyRefs.statusText = statusText
 
     -- Queue List Box
     local listFrame = CreateFrame("Frame", nil, buyFrame, NS.BACKDROP_TEMPLATE)
-    listFrame:SetPoint("TOPLEFT", buyFrame, "TOPLEFT", 12, -156)
+    listFrame:SetPoint("TOPLEFT", buyFrame, "TOPLEFT", 12, -182)
     listFrame:SetPoint("BOTTOMRIGHT", buyFrame, "BOTTOMRIGHT", -12, 68)
     NS.ApplyBackdrop(listFrame, 0.65, 0.30, 0.36, 0.48)
     buyRefs.listFrame = listFrame

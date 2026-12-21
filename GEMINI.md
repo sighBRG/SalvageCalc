@@ -12,7 +12,8 @@ Load order is defined in `SalvageCalc.toc`:
 2. `SalvageCalc_BuyQueue.lua` — AH Auto-Buy Queue / Sniper (`Buy Queue`), modern `C_AuctionHouse` + legacy AH scanning, throttling, safety guards (session cap, gold reserve, combat/hide override binding cleanup), mouse-wheel buying, sorting (`profit`, `profitPct`, `price`).
 3. `SalvageCalc_Dashboard.lua` — Analytics Dashboard (`Dashboard`): KPI cards, interactive charts (`Cumul. Gold`, `Daily`, `EV vs Real`, `Best Hours`), bracket & mat tables, `Sell Mats`, essence arbitrage (`Split`/`Combine`), `Export` modal.
 4. `SalvageCalc_Options.lua` — Appearance & theme settings (`Options → AddOns → SalvageCalc` / `/sc options`): theme presets, border style (`Classic` / `Flat 1px`), colors, scale, opacity, text size, reset positions/sizes.
-5. `Bindings.xml` — Native WoW keybindings (`SalvageCalcDEActionBtn`, toggle Main / DE Queue / Buy Queue / Dashboard).
+5. `SalvageCalc_Extras.lua` — `Bracket Radar` (`/sc radar`), `Craft Shuffle` live TradeSkill profit overlay (`/sc shuffle`), and shared `Outlier Guard` essence sanity checks.
+6. `Bindings.xml` — Native WoW keybindings (`SalvageCalcDEActionBtn`, toggle Main / DE Queue / Buy Queue / Dashboard).
 
 ## Architecture & Conventions
 - **Shared namespace:** Every `.lua` file starts with `local ADDON_NAME, NS = ...` and `NS = NS or {}`. Reuse `NS.*` helpers instead of duplicating utilities:

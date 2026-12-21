@@ -2,7 +2,7 @@
 ## Title: |cff55ccffSalvage|r|cffffd100Calc|r
 ## Notes: Live Arcane Salvager disenchanting calculator, Auctionator mat scanner, Auto-Buy Queue with mouse-wheel sniping, Uncommon/Rare/Epic DE tooltips, and one-click DE Queue with Session/Lifetime history.
 ## Author: Sumatran
-## Version: 1.5.7
+## Version: 1.6.0
 ## IconTexture: Interface\AddOns\SalvageCalc\icon
 ## OptionalDeps: Auctionator
 ## SavedVariables: SalvageCalcDB
@@ -15,3 +15,4 @@ SalvageCalc.lua
 SalvageCalc_BuyQueue.lua
 SalvageCalc_Dashboard.lua
 SalvageCalc_Options.lua
+SalvageCalc_Extras.lua
