@@ -2,7 +2,7 @@
 
 ## v1.5.4 (2026)
 - **NEW — Optional `Safe Mode` (Common Drop Only):**
-  - Added a **`Safe Mode (Common Drop Only)`** toggle under **`Appearance / Options`** (`/sc options`) and **`/sc safe`** (off by default, saved in `SalvageCalcDB.conservativeMode`).
+  - Added a **`Safe Mode`** checkbox in **`Buy Queue`** (next to the bracket toggles) and **`/sc safe`** (off by default, saved in `SalvageCalcDB.conservativeMode`).
   - When enabled, Uncommon Armor is valued strictly by its most common drop (**100% Dust**; Weapons: **100% Essence**), ignoring lower-chance Essence/Shard rolls across the Main table, tooltips, and **`Buy Queue`** for a more conservative floor on small batches.
 
 ## v1.5.3 (2026)

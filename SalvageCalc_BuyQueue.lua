@@ -1340,6 +1340,9 @@ local function UpdateBuyControlsUI()
     if buyRefs.salvagerCheck then
         buyRefs.salvagerCheck:SetChecked(db.salvagerActive)
     end
+    if buyRefs.safeModeCheck then
+        buyRefs.safeModeCheck:SetChecked(db.conservativeMode == true)
+    end
     if buyRefs.salvagerLabel then
         buyRefs.salvagerLabel:SetText(string.format("Arcane Salvager (+%.2g)", db.salvagerBonus or 0.5))
     end
@@ -1918,6 +1921,37 @@ local function CreateBuyQueueFrame()
         bracketToggleBtns[b.id] = bBtn
         prevBtn = bBtn
     end
+
+    local safeModeCheck = CreateFrame("CheckButton", nil, ctrlPanel, "UICheckButtonTemplate")
+    safeModeCheck:SetSize(22, 22)
+    safeModeCheck:SetPoint("LEFT", prevBtn, "RIGHT", 10, 0)
+    safeModeCheck:SetScript("OnClick", function(self)
+        local d = GetDB()
+        d.conservativeMode = self:GetChecked() and true or false
+        if type(NS.RefreshMainUI) == "function" then
+            NS.RefreshMainUI()
+        end
+        RebuildQueueFromScannedDeals()
+        if d.conservativeMode then
+            NS.PrintMsg("Safe Mode: |cff40ff40ON|r (common drop only: Dust for Armor, Essence for Weapons).")
+        else
+            NS.PrintMsg("Safe Mode: |cffffd100OFF|r (standard EV across Dust, Essence, and Shards).")
+        end
+    end)
+    safeModeCheck:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Safe Mode (Common Drop Only)", 1, 0.82, 0)
+        GameTooltip:AddLine("Off (default): Standard EV across Dust, Essence, and Shards.", 1, 1, 1, true)
+        GameTooltip:AddLine("On: Values Uncommon Armor using 100% Dust only (Weapons: 100% Essence only), ignoring lower-chance Essence/Shard rolls for a safer floor.", 0.75, 0.90, 1.0, true)
+        GameTooltip:Show()
+    end)
+    safeModeCheck:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    buyRefs.safeModeCheck = safeModeCheck
+
+    local safeModeLabel = ctrlPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    safeModeLabel:SetPoint("LEFT", safeModeCheck, "RIGHT", 1, 0)
+    safeModeLabel:SetText("Safe Mode")
 
     -- Status Banner
     local statusText = buyFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")

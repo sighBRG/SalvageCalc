@@ -3,7 +3,7 @@ ADDON_NAME = ADDON_NAME or "SalvageCalc"
 NS = NS or {}
 
 local OPT_WIDTH = 420
-local OPT_HEIGHT = 496
+local OPT_HEIGHT = 460
 
 local THEME_PRESETS = {
     { id = "arcane",   name = "Arcane Blue",   bgR = 0.06, bgG = 0.07, bgB = 0.10, borderR = 0.30, borderG = 0.36, borderB = 0.48 },
@@ -66,9 +66,6 @@ local function RefreshOptionsUI()
     end
     if optRefs.opacityValText then
         optRefs.opacityValText:SetText(string.format("%d%%", math.floor(((db.windowOpacity or 1.0) * 100) + 0.5)))
-    end
-    if optRefs.conservativeCheck then
-        optRefs.conservativeCheck:SetChecked(db.conservativeMode == true)
     end
 end
 
@@ -310,42 +307,6 @@ local function CreateOptionsFrame()
             NS.SetWindowOpacity(cur + dir * 0.05)
         end
     end)
-
-    -- Section 4: Valuation Mode
-    local safeHdr = optFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    safeHdr:SetPoint("TOPLEFT", optFrame, "TOPLEFT", 16, -380)
-    safeHdr:SetText("|cffffd100Valuation Mode|r")
-
-    local conservativeCheck = CreateFrame("CheckButton", nil, optFrame, "UICheckButtonTemplate")
-    conservativeCheck:SetSize(22, 22)
-    conservativeCheck:SetPoint("TOPLEFT", optFrame, "TOPLEFT", 14, -398)
-    conservativeCheck:SetScript("OnClick", function(self)
-        local db = GetAppearance()
-        db.conservativeMode = self:GetChecked() and true or false
-        if NS.RefreshMainUI then NS.RefreshMainUI() end
-        if type(NS.OnTargetProfitChanged) == "function" then NS.OnTargetProfitChanged() end
-        if db.conservativeMode then
-            NS.PrintMsg("Safe Mode: |cff40ff40ON|r (common drop only: Dust for Armor, Essence for Weapons).")
-        else
-            NS.PrintMsg("Safe Mode: |cffffd100OFF|r (standard EV across Dust, Essence, and Shards).")
-        end
-    end)
-    conservativeCheck:SetScript("OnEnter", function(self)
-        if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Safe Mode (Common Drop Only)", 1, 0.82, 0)
-        GameTooltip:AddLine("Off (default): Standard EV across Dust, Essence, and Shards.", 1, 1, 1, true)
-        GameTooltip:AddLine("On: Values Uncommon Armor using 100% Dust only (Weapons: 100% Essence only), ignoring lower-chance Essence/Shard rolls for a safer floor.", 0.75, 0.90, 1.0, true)
-        GameTooltip:Show()
-    end)
-    conservativeCheck:SetScript("OnLeave", function()
-        if GameTooltip then GameTooltip:Hide() end
-    end)
-    optRefs.conservativeCheck = conservativeCheck
-
-    local conservativeLabel = optFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    conservativeLabel:SetPoint("LEFT", conservativeCheck, "RIGHT", 4, 0)
-    conservativeLabel:SetText("Safe Mode (Common Drop Only)")
 
     -- Reset to Default button
     local resetBtn = CreateFrame("Button", nil, optFrame, "UIPanelButtonTemplate")
