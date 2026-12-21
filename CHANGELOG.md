@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.5.5 (2026)
+- **French & Spell ID `Arcane Salvager` Buff Detection:**
+  - Updated `HasArcaneSalvagerBuff()` to match `Arcane Salvager` Spell IDs (`1263056`, `1307223`) as well as the French buff name (**`Récupérateur arcanique`**), fixing false "buff missing" locks on French clients.
+
 ## v1.5.4 (2026)
 - **NEW — Optional `Safe Mode` (Common Drop Only):**
   - Added a **`Safe Mode`** checkbox in **`Buy Queue`** (next to the bracket toggles) and **`/sc safe`** (off by default, saved in `SalvageCalcDB.conservativeMode`).

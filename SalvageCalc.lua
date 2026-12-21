@@ -9,7 +9,7 @@ BINDING_NAME_SALVAGECALC_TOGGLE_MAIN = "Toggle SalvageCalc"
 BINDING_NAME_SALVAGECALC_TOGGLE_BUYQUEUE = "Toggle Buy Queue"
 BINDING_NAME_SALVAGECALC_TOGGLE_DASHBOARD = "Toggle Dashboard"
 
-local ADDON_VERSION = "1.5.4"
+local ADDON_VERSION = "1.5.5"
 local SESSION_TARGET = 200
 local AH_CUT_MULTIPLIER = 0.95
 local DEFAULT_SALVAGER_BONUS = 0.5
@@ -4575,12 +4575,20 @@ end
 
 local deLastHadSalvagerBuff = nil
 
+local SALVAGER_BUFF_SPELL_IDS = {
+    [1263056] = true,
+    [1307223] = true
+}
+
 local function HasArcaneSalvagerBuff()
     if IsInCombat() then
         return (deLastHadSalvagerBuff ~= nil) and deLastHadSalvagerBuff or true, nil
     end
 
-    local function MatchesSalvagerName(name)
+    local function MatchesSalvagerAura(name, spellId)
+        if type(spellId) == "number" and SALVAGER_BUFF_SPELL_IDS[spellId] then
+            return true
+        end
         if type(issecretvalue) == "function" and issecretvalue(name) then
             return false
         end
@@ -4591,6 +4599,10 @@ local function HasArcaneSalvagerBuff()
         return lower:find("arcane salvager", 1, true) ~= nil
             or lower:find("boosted disenchant", 1, true) ~= nil
             or lower:find("salvager", 1, true) ~= nil
+            or lower:find("récupérateur arcanique", 1, true) ~= nil
+            or lower:find("recuperateur arcanique", 1, true) ~= nil
+            or lower:find("récupérateur", 1, true) ~= nil
+            or lower:find("recuperateur", 1, true) ~= nil
     end
 
     if C_UnitAuras and type(C_UnitAuras.GetBuffDataByIndex) == "function" then
@@ -4602,7 +4614,7 @@ local function HasArcaneSalvagerBuff()
             if not aura then
                 break
             end
-            if MatchesSalvagerName(aura.name) then
+            if MatchesSalvagerAura(aura.name, aura.spellId) then
                 local rem = nil
                 if aura.expirationTime and aura.expirationTime > 0 and type(GetTime) == "function" then
                     rem = math.max(0, aura.expirationTime - GetTime())
@@ -4613,14 +4625,14 @@ local function HasArcaneSalvagerBuff()
         return false, nil, nil
     elseif type(UnitBuff) == "function" then
         for i = 1, 40 do
-            local ok, name, _, _, _, _, expirationTime = pcall(UnitBuff, "player", i)
+            local ok, name, _, _, _, _, expirationTime, _, _, _, spellId = pcall(UnitBuff, "player", i)
             if not ok then
                 return (deLastHadSalvagerBuff ~= nil) and deLastHadSalvagerBuff or true, nil, nil
             end
             if not name then
                 break
             end
-            if MatchesSalvagerName(name) then
+            if MatchesSalvagerAura(name, spellId) then
                 local rem = nil
                 if expirationTime and expirationTime > 0 and type(GetTime) == "function" then
                     rem = math.max(0, expirationTime - GetTime())
