@@ -946,6 +946,12 @@ local function CreateDashboardFrame()
             ef:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
             ef:SetFrameStrata("DIALOG")
             if ef.SetToplevel then ef:SetToplevel(true) end
+            ef:SetMovable(true)
+            ef:EnableMouse(true)
+            ef:SetClampedToScreen(true)
+            ef:RegisterForDrag("LeftButton")
+            ef:SetScript("OnDragStart", function(self) self:StartMoving() end)
+            ef:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
             NS.ApplyBackdrop(ef, 0.96, 0.30, 0.36, 0.48)
             tinsert(UISpecialFrames, "SalvageCalcExportFrame")
             local hdr = ef:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -977,6 +983,13 @@ local function CreateDashboardFrame()
             eb:SetScript("OnEscapePressed", function() ef:Hide() end)
             sf:SetScrollChild(eb)
             ef.editBox = eb
+            if type(NS.MakeWindowResizable) == "function" then
+                NS.MakeWindowResizable(ef, "export", 360, 200, 900, 680, function(w)
+                    if eb and w then
+                        eb:SetWidth(math.max(280, w - 60))
+                    end
+                end)
+            end
             dashRefs.exportFrame = ef
         end
         dashRefs.exportFrame.discordBox:SetText(discordLines[1] .. " | " .. discordLines[2])

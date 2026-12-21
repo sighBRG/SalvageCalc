@@ -577,32 +577,17 @@ local function EnsureShuffleCard(parent)
     return shuffleCard
 end
 
-local function UpdateCraftShuffleOverlay()
-    local db = GetDB()
-    if db.enableCraftShuffle == false then
+local function RenderShuffleCard(parent, itemLink, numMade, details, craftCost, missingCount)
+    if type(itemLink) ~= "string" then
         if shuffleCard then shuffleCard:Hide() end
         return
     end
-    local tsFrame = _G.TradeSkillFrame
-    if not tsFrame or not tsFrame:IsShown() or type(GetTradeSkillSelectionIndex) ~= "function" then
-        if shuffleCard then shuffleCard:Hide() end
-        return
-    end
-
-    local okSel, idx = pcall(GetTradeSkillSelectionIndex)
-    if not okSel or not idx or idx <= 0 then
-        if shuffleCard then shuffleCard:Hide() end
-        return
-    end
-
-    local okLink, itemLink = pcall(GetTradeSkillItemLink, idx)
-    if not okLink or type(itemLink) ~= "string" then
-        if shuffleCard then shuffleCard:Hide() end
-        return
-    end
-
     local itemID = tonumber(itemLink:match("item:(%d+)"))
-    local name, _, quality, baseIlvl, _, _, _, _, equipLoc, _, sellPrice, classID = NS.SafeGetItemInfo(itemLink)
+    local name, _, quality, baseIlvl, _, _, _, _, _, _, sellPrice, classID = NS.SafeGetItemInfo(itemLink)
+    if classID == nil then
+        local _, _, _, _, _, instClassID = NS.SafeGetItemInfoInstant(itemLink)
+        classID = instClassID
+    end
     if quality ~= 2 and quality ~= 3 and quality ~= 4 then
         if shuffleCard then shuffleCard:Hide() end
         return
@@ -624,6 +609,130 @@ local function UpdateCraftShuffleOverlay()
         return
     end
 
+    local deNet = math.floor(model.breakEven * (numMade or 1) + 0.5)
+    local card = EnsureShuffleCard(parent)
+    card.details = details
+    local costStr = (missingCount > 0) and (NS.FormatMoney(craftCost) .. "|cffffaa33*|r") or NS.FormatMoney(craftCost)
+    shuffleRefs.line1:SetText(string.format("Craft: %s   |   DE Net (-5%%): %s", costStr, NS.FormatMoney(deNet)))
+    if craftCost > 0 and missingCount == 0 then
+        local profit = deNet - craftCost
+        local roi = (profit / craftCost) * 100
+        local col = profit >= 0 and "|cff40ff40" or "|cffff5555"
+        local sign = profit >= 0 and "+" or "-"
+        shuffleRefs.line2:SetText(string.format("Shuffle Profit: %s%s%s (%+.1f%%)|r  |cff888888(hover for mats)|r",
+            col, sign, NS.FormatMoney(math.abs(profit)), roi))
+    elseif missingCount > 0 then
+        shuffleRefs.line2:SetText(string.format("|cffffaa33Missing %d reagent price(s) — hover for details|r", missingCount))
+    else
+        shuffleRefs.line2:SetText("|cff888888No reagent pricing available yet|r")
+    end
+    card:Show()
+end
+
+local function UpdateModernProfessionsShuffle(recipeID)
+    local pf = _G.ProfessionsFrame
+    if not pf or not pf:IsShown() or type(C_TradeSkillUI) ~= "table" then
+        if shuffleCard then shuffleCard:Hide() end
+        return false
+    end
+    if not recipeID and pf.CraftingPage and pf.CraftingPage.SchematicForm and type(pf.CraftingPage.SchematicForm.GetRecipeInfo) == "function" then
+        local okRI, rInfo = pcall(pf.CraftingPage.SchematicForm.GetRecipeInfo, pf.CraftingPage.SchematicForm)
+        if okRI and type(rInfo) == "table" then
+            recipeID = rInfo.recipeID
+        end
+    end
+    if not recipeID and pf.CraftingPage and type(pf.CraftingPage.GetCurrentRecipeID) == "function" then
+        local okID, id = pcall(pf.CraftingPage.GetCurrentRecipeID, pf.CraftingPage)
+        if okID then recipeID = id end
+    end
+    if not recipeID or type(C_TradeSkillUI.GetRecipeSchematic) ~= "function" then
+        if shuffleCard then shuffleCard:Hide() end
+        return true
+    end
+
+    local okSch, schematic = pcall(C_TradeSkillUI.GetRecipeSchematic, recipeID, false)
+    if not okSch or type(schematic) ~= "table" then
+        if shuffleCard then shuffleCard:Hide() end
+        return true
+    end
+
+    local itemLink = nil
+    if type(C_TradeSkillUI.GetRecipeOutputItemData) == "function" then
+        local okOut, outData = pcall(C_TradeSkillUI.GetRecipeOutputItemData, recipeID)
+        if okOut and type(outData) == "table" then
+            itemLink = outData.hyperlink or (outData.itemID and ("item:" .. tostring(outData.itemID)))
+        end
+    end
+    if not itemLink and schematic.outputItemID then
+        local _, l = NS.SafeGetItemInfo(schematic.outputItemID)
+        itemLink = l or ("item:" .. tostring(schematic.outputItemID))
+    end
+    if not itemLink then
+        if shuffleCard then shuffleCard:Hide() end
+        return true
+    end
+
+    local numMade = 1
+    if type(schematic.quantityMin) == "number" and schematic.quantityMin > 0 then
+        local qMax = (type(schematic.quantityMax) == "number" and schematic.quantityMax >= schematic.quantityMin) and schematic.quantityMax or schematic.quantityMin
+        numMade = (schematic.quantityMin + qMax) / 2
+    end
+
+    local craftCost = 0
+    local missingCount = 0
+    local details = {}
+    for _, slot in ipairs(schematic.reagentSlotSchematics or {}) do
+        if type(slot) == "table" and slot.required ~= false and type(slot.reagents) == "table" and #slot.reagents > 0 then
+            local rID = slot.reagents[1].itemID
+            local cnt = (type(slot.quantityRequired) == "number" and slot.quantityRequired > 0) and slot.quantityRequired or 1
+            local rName = rID and (select(1, NS.SafeGetItemInfo(rID)) or ("Item #" .. tostring(rID))) or "Reagent"
+            local unit, src = 0, "none"
+            if rID then
+                unit, src = GetReagentPrice(rID)
+            end
+            if unit > 0 then
+                craftCost = craftCost + unit * cnt
+            else
+                missingCount = missingCount + 1
+            end
+            table.insert(details, { name = rName, count = cnt, unit = unit, src = src })
+        end
+    end
+
+    RenderShuffleCard(pf, itemLink, numMade, details, craftCost, missingCount)
+    return true
+end
+
+local function UpdateCraftShuffleOverlay(modernRecipeID)
+    local db = GetDB()
+    if db.enableCraftShuffle == false then
+        if shuffleCard then shuffleCard:Hide() end
+        return
+    end
+    -- Modern ProfessionsFrame (WoW Forever 16001)
+    if _G.ProfessionsFrame and _G.ProfessionsFrame:IsShown() then
+        UpdateModernProfessionsShuffle(modernRecipeID)
+        return
+    end
+    -- Legacy TradeSkillFrame fallback
+    local tsFrame = _G.TradeSkillFrame
+    if not tsFrame or not tsFrame:IsShown() or type(GetTradeSkillSelectionIndex) ~= "function" then
+        if shuffleCard then shuffleCard:Hide() end
+        return
+    end
+
+    local okSel, idx = pcall(GetTradeSkillSelectionIndex)
+    if not okSel or not idx or idx <= 0 then
+        if shuffleCard then shuffleCard:Hide() end
+        return
+    end
+
+    local okLink, itemLink = pcall(GetTradeSkillItemLink, idx)
+    if not okLink or type(itemLink) ~= "string" then
+        if shuffleCard then shuffleCard:Hide() end
+        return
+    end
+
     local numMade = 1
     if type(GetTradeSkillNumMade) == "function" then
         local okM, minMade, maxMade = pcall(GetTradeSkillNumMade, idx)
@@ -631,7 +740,6 @@ local function UpdateCraftShuffleOverlay()
             numMade = (type(maxMade) == "number" and maxMade >= minMade) and ((minMade + maxMade) / 2) or minMade
         end
     end
-    local deNet = math.floor(model.breakEven * numMade + 0.5)
 
     local craftCost = 0
     local missingCount = 0
@@ -661,23 +769,35 @@ local function UpdateCraftShuffleOverlay()
         end
     end
 
-    local card = EnsureShuffleCard(tsFrame)
-    card.details = details
-    local costStr = (missingCount > 0) and (NS.FormatMoney(craftCost) .. "|cffffaa33*|r") or NS.FormatMoney(craftCost)
-    shuffleRefs.line1:SetText(string.format("Craft: %s   |   DE Net (-5%%): %s", costStr, NS.FormatMoney(deNet)))
-    if craftCost > 0 and missingCount == 0 then
-        local profit = deNet - craftCost
-        local roi = (profit / craftCost) * 100
-        local col = profit >= 0 and "|cff40ff40" or "|cffff5555"
-        local sign = profit >= 0 and "+" or "-"
-        shuffleRefs.line2:SetText(string.format("Shuffle Profit: %s%s%s (%+.1f%%)|r  |cff888888(hover for mats)|r",
-            col, sign, NS.FormatMoney(math.abs(profit)), roi))
-    elseif missingCount > 0 then
-        shuffleRefs.line2:SetText(string.format("|cffffaa33Missing %d reagent price(s) — hover for details|r", missingCount))
-    else
-        shuffleRefs.line2:SetText("|cff888888No reagent pricing available yet|r")
+    RenderShuffleCard(tsFrame, itemLink, numMade, details, craftCost, missingCount)
+end
+
+local function HookModernProfessionsUI(frame)
+    if frame._scProfHooked then return end
+    local pf = _G.ProfessionsFrame
+    if not pf or not pf.CraftingPage or not pf.CraftingPage.SchematicForm then return end
+    frame._scProfHooked = true
+    local sf = pf.CraftingPage.SchematicForm
+    if type(sf.Init) == "function" then
+        pcall(hooksecurefunc, sf, "Init", function(_, recipeInfo)
+            local rID = type(recipeInfo) == "table" and recipeInfo.recipeID or nil
+            if C_Timer and type(C_Timer.After) == "function" then
+                C_Timer.After(0.02, function() UpdateCraftShuffleOverlay(rID) end)
+            else
+                UpdateCraftShuffleOverlay(rID)
+            end
+        end)
     end
-    card:Show()
+    pf:HookScript("OnHide", function()
+        if shuffleCard then shuffleCard:Hide() end
+    end)
+    pf:HookScript("OnShow", function()
+        if C_Timer and type(C_Timer.After) == "function" then
+            C_Timer.After(0.05, function() UpdateCraftShuffleOverlay() end)
+        else
+            UpdateCraftShuffleOverlay()
+        end
+    end)
 end
 
 local extrasEventFrame = CreateFrame("Frame")
@@ -685,24 +805,31 @@ NS.SafeRegisterEvent(extrasEventFrame, "MERCHANT_SHOW")
 NS.SafeRegisterEvent(extrasEventFrame, "TRADE_SKILL_SHOW")
 NS.SafeRegisterEvent(extrasEventFrame, "TRADE_SKILL_UPDATE")
 NS.SafeRegisterEvent(extrasEventFrame, "TRADE_SKILL_CLOSE")
-extrasEventFrame:SetScript("OnEvent", function(_, event)
+NS.SafeRegisterEvent(extrasEventFrame, "TRADE_SKILL_LIST_UPDATE")
+NS.SafeRegisterEvent(extrasEventFrame, "TRADE_SKILL_DATA_SOURCE_CHANGED")
+NS.SafeRegisterEvent(extrasEventFrame, "ADDON_LOADED")
+extrasEventFrame:SetScript("OnEvent", function(self, event, arg1)
     if event == "MERCHANT_SHOW" then
         CacheMerchantPrices()
+    elseif event == "ADDON_LOADED" and arg1 == "Blizzard_Professions" then
+        HookModernProfessionsUI(self)
     elseif event == "TRADE_SKILL_CLOSE" then
         if shuffleCard then shuffleCard:Hide() end
-    elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_UPDATE" then
-        if not extrasEventFrame._tsHooked and type(TradeSkillFrame_SetSelection) == "function" then
-            extrasEventFrame._tsHooked = true
+    else
+        HookModernProfessionsUI(self)
+        if not self._tsHooked and type(TradeSkillFrame_SetSelection) == "function" then
+            self._tsHooked = true
             pcall(hooksecurefunc, "TradeSkillFrame_SetSelection", function()
                 UpdateCraftShuffleOverlay()
             end)
         end
         if C_Timer and type(C_Timer.After) == "function" then
-            C_Timer.After(0.05, UpdateCraftShuffleOverlay)
+            C_Timer.After(0.05, function() UpdateCraftShuffleOverlay() end)
         else
             UpdateCraftShuffleOverlay()
         end
     end
 end)
+HookModernProfessionsUI(extrasEventFrame)
 
 NS.UpdateCraftShuffleOverlay = UpdateCraftShuffleOverlay
