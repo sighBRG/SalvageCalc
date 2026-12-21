@@ -4580,6 +4580,32 @@ local SALVAGER_BUFF_SPELL_IDS = {
     [1307223] = true
 }
 
+local SALVAGER_BUFF_PATTERNS = {
+    -- English (enUS / enGB)
+    "arcane salvager",
+    "boosted disenchant",
+    "salvager",
+    -- French (frFR)
+    "récupérateur arcanique",
+    "recuperateur arcanique",
+    "récupérateur",
+    "recuperateur",
+    -- German (deDE)
+    "arkaner wiederverwerter",
+    "wiederverwerter",
+    -- Spanish / Portuguese / Italian (esES / esMX / ptBR / itIT)
+    "salvador arcano",
+    "recuperador arcano",
+    -- Russian (ruRU)
+    "чародейский утилизатор",
+    "чародейский спасатель",
+    -- Korean (koKR)
+    "비전 회수기",
+    "비전 추출기",
+    -- Chinese (zhCN / zhTW)
+    "秘法解体器",
+}
+
 local function HasArcaneSalvagerBuff()
     if IsInCombat() then
         return (deLastHadSalvagerBuff ~= nil) and deLastHadSalvagerBuff or true, nil
@@ -4596,13 +4622,12 @@ local function HasArcaneSalvagerBuff()
             return false
         end
         local lower = name:lower()
-        return lower:find("arcane salvager", 1, true) ~= nil
-            or lower:find("boosted disenchant", 1, true) ~= nil
-            or lower:find("salvager", 1, true) ~= nil
-            or lower:find("récupérateur arcanique", 1, true) ~= nil
-            or lower:find("recuperateur arcanique", 1, true) ~= nil
-            or lower:find("récupérateur", 1, true) ~= nil
-            or lower:find("recuperateur", 1, true) ~= nil
+        for _, pat in ipairs(SALVAGER_BUFF_PATTERNS) do
+            if lower:find(pat, 1, true) ~= nil then
+                return true
+            end
+        end
+        return false
     end
 
     if C_UnitAuras and type(C_UnitAuras.GetBuffDataByIndex) == "function" then

@@ -1,8 +1,8 @@
 # Changelog
 
 ## v1.5.5 (2026)
-- **French & Spell ID `Arcane Salvager` Buff Detection:**
-  - Updated `HasArcaneSalvagerBuff()` to match `Arcane Salvager` Spell IDs (`1263056`, `1307223`) as well as the French buff name (**`Récupérateur arcanique`**), fixing false "buff missing" locks on French clients.
+- **Multilingual & Spell ID `Arcane Salvager` Buff Detection:**
+  - Updated `HasArcaneSalvagerBuff()` to match `Arcane Salvager` Spell IDs (`1263056`, `1307223`) plus localized buff names across **English, French (`Récupérateur arcanique`), German (`Arkaner Wiederverwerter`), Spanish/Portuguese/Italian, Russian, Korean, and Chinese** clients, fixing false "buff missing" locks on non-English clients.
 
 ## v1.5.4 (2026)
 - **NEW — Optional `Safe Mode` (Common Drop Only):**
