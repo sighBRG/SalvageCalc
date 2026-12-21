@@ -1575,7 +1575,7 @@ local function RunAuctionatorMultiSearch(api, optionList, stringList, bracketID)
     return false
 end
 
-local function TriggerBracketSearch(bracket)
+local function TriggerBracketSearch(bracket, onlyKind)
     if not HasAuctionatorAPI() then
         PrintMsg("Auctionator is not loaded. Install and enable Auctionator to use one-click searches.")
         return
@@ -1588,12 +1588,13 @@ local function TriggerBracketSearch(bracket)
     local api = Auctionator.API.v1
     local armorCategory = SafeGetItemClassInfo(4)
     local armorValues = CalculateBracketValues(bracket, nil, false)
-    local includeWep = db and db.buyIncludeWeapons
+    local includeArmor = (onlyKind ~= "weapon")
+    local includeWep = (onlyKind == "weapon") or (onlyKind == nil and db and db.buyIncludeWeapons)
 
     local optionList = {}
     local stringList = {}
 
-    if not includeWep or (armorValues.hasAnyPrice and armorValues.maxBuyout > 0) then
+    if includeArmor and (not includeWep or (armorValues.hasAnyPrice and armorValues.maxBuyout > 0)) then
         local aOpts = BuildBracketSearchOptions(bracket, armorCategory, armorValues.maxBuyout)
         tinsert(optionList, aOpts)
         tinsert(stringList, BuildBracketSearchString(api, aOpts, bracket, armorCategory))
@@ -1607,9 +1608,11 @@ local function TriggerBracketSearch(bracket)
             tinsert(optionList, wOpts)
             tinsert(stringList, BuildBracketSearchString(api, wOpts, bracket, weaponCategory))
         elseif #optionList == 0 then
-            local aOpts = BuildBracketSearchOptions(bracket, armorCategory, armorValues.maxBuyout)
-            tinsert(optionList, aOpts)
-            tinsert(stringList, BuildBracketSearchString(api, aOpts, bracket, armorCategory))
+            if includeArmor then
+                local aOpts = BuildBracketSearchOptions(bracket, armorCategory, armorValues.maxBuyout)
+                tinsert(optionList, aOpts)
+                tinsert(stringList, BuildBracketSearchString(api, aOpts, bracket, armorCategory))
+            end
             local wOpts = BuildBracketSearchOptions(bracket, weaponCategory, weaponValues.maxBuyout)
             tinsert(optionList, wOpts)
             tinsert(stringList, BuildBracketSearchString(api, wOpts, bracket, weaponCategory))

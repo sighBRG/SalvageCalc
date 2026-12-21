@@ -257,7 +257,7 @@ local function RefreshRadarUI()
                     end
                     NS.PrintMsg("Enable |cffffd100Inc. Rare|r in Buy Queue to scan Rare gear.")
                 elseif type(NS.TriggerBracketSearch) == "function" then
-                    NS.TriggerBracketSearch(entry.bracket)
+                    NS.TriggerBracketSearch(entry.bracket, entry.kind)
                 end
             end)
             row.searchBtn = searchBtn
