@@ -1,8 +1,8 @@
 # Changelog
 
 ## v1.5.5 (2026)
-- **Multilingual & Spell ID `Arcane Salvager` Buff Detection:**
-  - Updated `HasArcaneSalvagerBuff()` to match `Arcane Salvager` Spell IDs (`1263056`, `1307223`) plus localized buff names across **English, French (`Récupérateur arcanique`), German (`Arkaner Wiederverwerter`), Spanish/Portuguese/Italian, Russian, Korean, and Chinese** clients, fixing false "buff missing" locks on non-English clients.
+- **Locale-Independent `Arcane Salvager` Buff Detection (Spell ID `1283701`):**
+  - Updated `HasArcaneSalvagerBuff()` to match the actual *Boosted Disenchanting* buff aura **Spell ID (`1283701`)**, so `DE Queue` and the `Salvager` buff timer work reliably across **all WoW client languages** (French, German, Spanish, Russian, Korean, Chinese, etc.) without relying on localized buff names.
 
 ## v1.5.4 (2026)
 - **NEW — Optional `Safe Mode` (Common Drop Only):**

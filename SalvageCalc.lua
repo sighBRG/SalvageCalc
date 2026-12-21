@@ -4576,8 +4576,7 @@ end
 local deLastHadSalvagerBuff = nil
 
 local SALVAGER_BUFF_SPELL_IDS = {
-    [1263056] = true,
-    [1307223] = true
+    [1283701] = true -- Boosted Disenchanting (Arcane Salvager aura)
 }
 
 local SALVAGER_BUFF_PATTERNS = {
