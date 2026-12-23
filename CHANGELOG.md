@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.7.0 (2026)
+- **NEW — 4 Additional Theme Presets (3×3 Grid in `Appearance`):**
+  - Added **`Frost Sapphire`**, **`Void Amethyst`**, **`Emerald Grove`**, and **`Bronze Copper`** alongside the existing 5 presets (now **9 themes** in a symmetrical 3×3 grid inside `/sc options`).
+- **NEW — `What's New` Changelog Popup (`/sc news`):**
+  - Automatically displays a clean, scrollable **What's New** highlights window once after each addon update (with a **"Show automatically after addon updates"** checkbox, reopenable anytime via `/sc news`, `/sc changelog`, or the new **`What's New`** button in **`Appearance`**).
+- **NEW — Comprehensive Beginner-Friendly Hover Tooltips:**
+  - Added clear, detailed hover explanations via a shared `NS.AttachTooltip()` helper across buttons, tabs, filters, and toggles in **`Buy Queue`** (`Sort`, `Cap`, `Skip High Risk`, `Include Weapons`), **`DE Queue`** (`All`, `None`, `Sort`, `Loot Gear`), **`Dashboard`** (`Refresh`, `Export`, date ranges, chart modes), **`Bracket Radar`**, **`Blacklist Manager`**, and **`Appearance`**.
+
 ## v1.6.0 — 10K Downloads Edition (2026)
 > Huge thank you to everyone for helping **SalvageCalc** hit **10,000+ downloads**!
 

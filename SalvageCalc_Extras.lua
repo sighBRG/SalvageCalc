@@ -371,6 +371,14 @@ local function CreateRadarFrame()
         RefreshRadarUI()
     end)
     radarRefs.sortBtn = sortBtn
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(sortBtn, "Sort Radar Rows", {
+            "Cycles sorting between:",
+            "• Value: Highest Break-Even (-5% AH) first.",
+            "• Max Buy: Highest Max Buyout price first.",
+            "• ilvl: Highest item-level bracket first."
+        })
+    end
 
     if type(NS.CreateMainButton) == "function" then
         NS.CreateMainButton(radarFrame, sortBtn, -4)
@@ -454,6 +462,11 @@ local function CreateRadarFrame()
             NS.ToggleBuyQueueFrame(true)
         end
     end)
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(openBuyBtn, "Open Buy Queue (/sc buy)", {
+            "Opens the AH Auto-Buy Queue so you can scan and purchase profitable deals with one click or mouse-wheel scroll."
+        })
+    end
 
     radarFrame:SetScript("OnShow", RefreshRadarUI)
     radarFrame:Hide()
@@ -1143,6 +1156,12 @@ local function CreateBlacklistFrame()
             RefreshBlacklistUI()
         end
     end)
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(clearAllBtn, "Clear All Blacklisted Items", {
+            "Removes every item from the permanent blacklist at once.",
+            "Any matching deals currently scanned in Buy Queue will reappear immediately."
+        })
+    end
     blRefs.clearAllBtn = clearAllBtn
 
     blFrame:SetScript("OnShow", RefreshBlacklistUI)
@@ -1170,3 +1189,177 @@ end
 
 NS.ToggleBlacklistFrame = ToggleBlacklistFrame
 NS.RefreshBlacklistUI = RefreshBlacklistUI
+
+-------------------------------------------------------------------------------
+-- What's New / Changelog Popup (auto-shows once per version update, /sc news)
+-------------------------------------------------------------------------------
+local CL_WIDTH = 500
+local CL_HEIGHT = 400
+local clFrame = nil
+
+local WHATS_NEW_TEXT = table.concat({
+    "|cffffd100v1.7.0 — Themes, What's New & Beginner Tooltips|r",
+    "• |cff40ff404 New Theme Presets:|r Frost Sapphire, Void Amethyst, Emerald Grove & Bronze Copper (now a clean 3x3 grid in Appearance).",
+    "• |cff40ff40What's New Popup:|r Automatically shows highlights once after each update (re-open anytime via |cffffffff/sc news|r or Appearance -> What's New).",
+    "• |cff40ff40Detailed Hover Tooltips:|r Every button, tab, checkbox, and filter across Main, Buy Queue, DE Queue, Dashboard, Radar, Blacklist, and Appearance now explains exactly what it does for new players.",
+    "",
+    "|cffffd100v1.6.0 — 10K Downloads Edition|r",
+    "• |cff55ccffBracket Radar|r (|cffffffff/sc radar|r): Ranks Armor, Weapons & Rare brackets by live margin with type-specific Search.",
+    "• |cff55ccffCraft Shuffle|r (|cffffffff/sc shuffle|r): Live Craft Cost -> DE Net -> Profit inside your Professions window (with optional Use Theme toggle).",
+    "• |cff55ccffBuy Queue:|r Added |cffffffffMin %|r (ROI) filter, |cffffffffSafe Mode|r, |cffffffffShift+Click Skip|r permanent blacklist, and |cffffffffUnhide|r.",
+    "• |cff55ccffBlacklist Manager|r (|cffffffff/sc blacklist|r): View & remove individual banned items with live 3-way sync.",
+    "• |cff55ccffOutlier Guard:|r Flags manipulated live AH essences (>1.6x Greater/Lesser ratio) with a gold |cffffaa00!|r.",
+    "• |cff55ccffDashboard Export:|r Movable/resizable modal with a 2-line Discord/Guild summary.",
+    "• |cff55ccffMain Nav Button:|r Quick-nav |cffffffffMain|r button added to every separate window.",
+    "",
+    "|cffffd100v1.5.5 – v1.5.7 Highlights|r",
+    "• Locale-independent |cffffffffArcane Salvager|r buff check via Spell ID (|cffffffff1283701|r).",
+    "• Hard-blocked crafted WoW Forever wands by Item ID across all languages.",
+    "• Safer |cffffffffSafe Mode|r floor: uses min(Dust, Essence) for both Armor and Weapons.",
+    "",
+    "|cff88ccffQuick Tip:|r Hover any button or checkbox for a detailed explanation!",
+}, "\n")
+
+local function MarkVersionSeen()
+    local db = GetDB()
+    if NS.ADDON_VERSION then
+        db.lastSeenVersion = NS.ADDON_VERSION
+    end
+end
+
+local function CreateChangelogFrame()
+    if clFrame then return clFrame end
+    local db = GetDB()
+
+    clFrame = CreateFrame("Frame", "SalvageCalcChangelogFrame", UIParent, NS.BACKDROP_TEMPLATE)
+    clFrame:SetSize(CL_WIDTH, CL_HEIGHT)
+    clFrame:SetScale(db.uiScale or 1.0)
+    clFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+    clFrame:SetFrameStrata("DIALOG")
+    if clFrame.SetToplevel then clFrame.SetToplevel(true) end
+    clFrame:SetMovable(true)
+    clFrame:EnableMouse(true)
+    clFrame:RegisterForDrag("LeftButton")
+    clFrame:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    clFrame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    clFrame:SetClampedToScreen(true)
+    NS.ApplyBackdrop(clFrame, 0.96, 0.30, 0.36, 0.48)
+    tinsert(UISpecialFrames, "SalvageCalcChangelogFrame")
+
+    local icon = clFrame:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(22, 22)
+    icon:SetPoint("TOPLEFT", clFrame, "TOPLEFT", 14, -10)
+    icon:SetTexture("Interface\\AddOns\\SalvageCalc\\icon")
+    icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
+
+    local title = clFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+    title:SetText(string.format("|cff55ccffSalvage|r|cffffd100Calc|r |cffffffffWhat's New in v%s|r", tostring(NS.ADDON_VERSION or "")))
+
+    local closeBtn = CreateFrame("Button", nil, clFrame, "UIPanelCloseButton")
+    closeBtn:SetPoint("TOPRIGHT", clFrame, "TOPRIGHT", -4, -4)
+
+    local box = CreateFrame("Frame", nil, clFrame, NS.BACKDROP_TEMPLATE)
+    box:SetPoint("TOPLEFT", clFrame, "TOPLEFT", 12, -40)
+    box:SetPoint("BOTTOMRIGHT", clFrame, "BOTTOMRIGHT", -12, 42)
+    NS.ApplyBackdrop(box, 0.55, 0.25, 0.30, 0.40)
+
+    local sf = CreateFrame("ScrollFrame", "SalvageCalcChangelogScroll", box, "UIPanelScrollFrameTemplate")
+    sf:SetPoint("TOPLEFT", box, "TOPLEFT", 10, -10)
+    sf:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -28, 10)
+    local sc = CreateFrame("Frame", nil, sf)
+    sc:SetSize(CL_WIDTH - 64, 1)
+    sf:SetScrollChild(sc)
+
+    local body = sc:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    body:SetPoint("TOPLEFT", sc, "TOPLEFT", 0, 0)
+    body:SetWidth(CL_WIDTH - 68)
+    body:SetJustifyH("LEFT")
+    body:SetText(WHATS_NEW_TEXT)
+
+    local function LayoutBody(w)
+        local textW = math.max(240, (w or clFrame:GetWidth() or CL_WIDTH) - 68)
+        sc:SetWidth(textW)
+        body:SetWidth(textW)
+        sc:SetHeight(math.max(200, (body:GetStringHeight() or 320) + 20))
+    end
+    LayoutBody(CL_WIDTH)
+
+    local autoCheck = CreateFrame("CheckButton", nil, clFrame, "UICheckButtonTemplate")
+    autoCheck:SetSize(22, 22)
+    autoCheck:SetPoint("BOTTOMLEFT", clFrame, "BOTTOMLEFT", 12, 11)
+    autoCheck:SetChecked(db.showChangelogPopup ~= false)
+    autoCheck:SetScript("OnClick", function(self)
+        local d = GetDB()
+        d.showChangelogPopup = self:GetChecked() and true or false
+    end)
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(autoCheck, "Show Automatically on Updates", {
+            "When checked, this What's New popup opens once after updating SalvageCalc to a new version.",
+            "You can always reopen it with /sc news or Appearance -> What's New."
+        })
+    end
+
+    local autoLbl = clFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    autoLbl:SetPoint("LEFT", autoCheck, "RIGHT", 2, 0)
+    autoLbl:SetText("Show automatically after addon updates")
+
+    local okBtn = CreateFrame("Button", nil, clFrame, "UIPanelButtonTemplate")
+    okBtn:SetSize(96, 24)
+    okBtn:SetPoint("BOTTOMRIGHT", clFrame, "BOTTOMRIGHT", -16, 10)
+    okBtn:SetText("Got It!")
+    okBtn:SetScript("OnClick", function()
+        MarkVersionSeen()
+        clFrame:Hide()
+    end)
+
+    clFrame:SetScript("OnShow", function()
+        local d = GetDB()
+        autoCheck:SetChecked(d.showChangelogPopup ~= false)
+        LayoutBody(clFrame:GetWidth())
+    end)
+    clFrame:SetScript("OnHide", MarkVersionSeen)
+    clFrame:Hide()
+    if type(NS.MakeWindowResizable) == "function" then
+        NS.MakeWindowResizable(clFrame, "changelog", 380, 260, 820, 660, function(w)
+            LayoutBody(w)
+        end)
+    end
+    return clFrame
+end
+
+local function ToggleChangelogFrame(forceState)
+    local f = CreateChangelogFrame()
+    if forceState == true then
+        f:Show()
+    elseif forceState == false then
+        f:Hide()
+    elseif f:IsShown() then
+        f:Hide()
+    else
+        f:Show()
+    end
+end
+
+NS.ToggleChangelogFrame = ToggleChangelogFrame
+
+local changelogEventFrame = CreateFrame("Frame")
+NS.SafeRegisterEvent(changelogEventFrame, "PLAYER_ENTERING_WORLD")
+changelogEventFrame:SetScript("OnEvent", function(self)
+    if self._scChecked then return end
+    self._scChecked = true
+    local function CheckAndShow()
+        local db = GetDB()
+        if type(db.showChangelogPopup) ~= "boolean" then
+            db.showChangelogPopup = true
+        end
+        if db.showChangelogPopup and NS.ADDON_VERSION and db.lastSeenVersion ~= NS.ADDON_VERSION then
+            ToggleChangelogFrame(true)
+        end
+    end
+    if C_Timer and type(C_Timer.After) == "function" then
+        C_Timer.After(1.5, CheckAndShow)
+    else
+        CheckAndShow()
+    end
+end)

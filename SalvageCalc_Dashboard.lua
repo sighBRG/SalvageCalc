@@ -882,6 +882,11 @@ local function CreateDashboardFrame()
         end
         RefreshDashboardUI()
     end)
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(refreshBtn, "Refresh Dashboard", {
+            "Reloads latest live Auctionator material prices and updates active AH listings (when the Auction House is open)."
+        })
+    end
 
     local priceModeBtn = CreateFrame("Button", nil, dashFrame, "UIPanelButtonTemplate")
     priceModeBtn:SetSize(84, 22)
@@ -907,6 +912,11 @@ local function CreateDashboardFrame()
     exportBtn:SetSize(64, 22)
     exportBtn:SetPoint("RIGHT", priceModeBtn, "LEFT", -6, 0)
     exportBtn:SetText("Export")
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(exportBtn, "Export Summary & CSV", {
+            "Opens a movable, resizable popup with a ready-to-paste 2-line Discord/Guild report and a full CSV breakdown of your current Dashboard view."
+        })
+    end
     exportBtn:SetScript("OnClick", function()
         local sum = dashRefs.lastSummary or GatherDashboardData()
         local prof = (sum.spent > 0) and (sum.lootNet - sum.spent) or sum.lootNet
@@ -1045,6 +1055,11 @@ local function CreateDashboardFrame()
             SaveDashPref("dashRange", dashRange)
             RefreshDashboardUI()
         end)
+        if type(NS.AttachTooltip) == "function" then
+            NS.AttachTooltip(b, "Date Range: " .. r.text, {
+                "Filters KPI cards, charts, bracket profits, and top looted mats to this time window."
+            })
+        end
         dashRefs.rangeBtns[r.id] = b
         prevBtn = b
     end
@@ -1072,6 +1087,13 @@ local function CreateDashboardFrame()
             SaveDashPref("dashChartMode", dashChartMode)
             RefreshDashboardUI()
         end)
+        if type(NS.AttachTooltip) == "function" then
+            local desc = (m.id == "cumul" and "Shows your running total net profit over time with a 3-point moving average trend line.")
+                or (m.id == "daily" and "Compares net profit earned per day across the selected range.")
+                or (m.id == "ev" and "Compares actual disenchant loot (Real) against expected average value (EV) to track RNG luck.")
+                or "Shows which hours of the day (00:00–23:59) perform best so you can target peak hours when buying and selling."
+            NS.AttachTooltip(b, "Chart Mode: " .. m.text, { desc })
+        end
         dashRefs.modeBtns[m.id] = b
         modeAnchor = b
     end

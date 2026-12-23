@@ -9,7 +9,7 @@ BINDING_NAME_SALVAGECALC_TOGGLE_MAIN = "Toggle SalvageCalc"
 BINDING_NAME_SALVAGECALC_TOGGLE_BUYQUEUE = "Toggle Buy Queue"
 BINDING_NAME_SALVAGECALC_TOGGLE_DASHBOARD = "Toggle Dashboard"
 
-local ADDON_VERSION = "1.6.0"
+local ADDON_VERSION = "1.7.0"
 local SESSION_TARGET = 200
 local AH_CUT_MULTIPLIER = 0.95
 local DEFAULT_SALVAGER_BONUS = 0.5
@@ -5544,6 +5544,11 @@ local function CreateDEQueueFrame()
         end
         RefreshDEQueueUI()
     end)
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(clearSelBtn, "Uncheck All", {
+            "Unchecks every item in the current DE Queue list so you can manually pick just a few to disenchant."
+        })
+    end
 
     local selectAllBtn = CreateFrame("Button", nil, queuePanel, "UIPanelButtonTemplate")
     selectAllBtn:SetSize(30, 20)
@@ -5553,6 +5558,11 @@ local function CreateDEQueueFrame()
         deUncheckedSlots = {}
         RefreshDEQueueUI()
     end)
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(selectAllBtn, "Check All", {
+            "Checks every eligible item in the DE Queue list so Disenchant Next processes all of them."
+        })
+    end
 
     -- Up Next banner
     local upNextText = queuePanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -5770,11 +5780,25 @@ local function CreateDEQueueFrame()
         RefreshDEQueueUI()
     end)
     deRefs.deSortBtn = deSortBtn
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(deSortBtn, "Sort DE Queue", {
+            "Cycles the order items are disenchanted:",
+            "• ilvl: Highest item level first.",
+            "• Val: Highest expected net DE value first.",
+            "• Bag: Standard bag & slot order."
+        })
+    end
 
     local lootGearBtn = CreateFrame("Button", nil, queuePanel, "UIPanelButtonTemplate")
     lootGearBtn:SetSize(76, 22)
     lootGearBtn:SetPoint("RIGHT", deSortBtn, "LEFT", -6, 0)
     lootGearBtn:SetText("Loot Gear")
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(lootGearBtn, "Loot Gear from Mailbox", {
+            "Open your Mailbox first, then click to pull Uncommon disenchantable gear into your bags.",
+            "Always keeps at least 3 bag slots free so you have space for Dust, Essences, and Shards."
+        })
+    end
     lootGearBtn:SetScript("OnClick", function()
         if not isMailboxOpen then
             PrintMsg("Open your Mailbox first to loot bought gear.")
@@ -6522,6 +6546,10 @@ local function HandleSlashCommand(msg)
                     math.floor(GetWindowOpacity() * 100 + 0.5)))
             end
         end
+    elseif cmd == "news" or cmd == "changelog" or cmd == "whatsnew" then
+        if type(NS.ToggleChangelogFrame) == "function" then
+            NS.ToggleChangelogFrame(true)
+        end
     elseif cmd == "blacklist" or cmd == "bl" then
         if type(NS.ToggleBlacklistFrame) == "function" then
             NS.ToggleBlacklistFrame()
@@ -6575,7 +6603,7 @@ local function HandleSlashCommand(msg)
         PrintMsg("Window and minimap button positions reset.")
     else
         PrintMsg(
-            "Commands: /salvage (or /sc) — toggle window | buy | de | dash | radar | shuffle | blacklist | options | safe | minimap | tooltips | tooltip | scan | searchall | refresh | profit <silver> | scale <75-200%> | opacity <30-100%> | toggle | resetpos")
+            "Commands: /salvage (or /sc) — toggle window | buy | de | dash | radar | shuffle | blacklist | news | options | safe | minimap | tooltips | tooltip | scan | searchall | refresh | profit <silver> | scale <75-200%> | opacity <30-100%> | toggle | resetpos")
     end
 end
 
@@ -7161,6 +7189,29 @@ NS.GetDB = function()
 end
 NS.RecordBoughtItem = RecordBoughtItem
 NS.PrintMsg = PrintMsg
+NS.AttachTooltip = function(widget, title, lines, anchor)
+    if not widget or type(widget.SetScript) ~= "function" then return end
+    widget:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, anchor or "ANCHOR_TOP")
+        GameTooltip:SetText(title, 1, 0.82, 0)
+        if type(lines) == "table" then
+            for i, line in ipairs(lines) do
+                if type(line) == "string" and line ~= "" then
+                    local r, g, b = 1, 1, 1
+                    if i > 1 then r, g, b = 0.80, 0.88, 1.0 end
+                    GameTooltip:AddLine(line, r, g, b, true)
+                end
+            end
+        elseif type(lines) == "string" and lines ~= "" then
+            GameTooltip:AddLine(lines, 1, 1, 1, true)
+        end
+        GameTooltip:Show()
+    end)
+    widget:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+end
 NS.FormatMoney = FormatMoney
 NS.ApplyBackdrop = ApplyBackdrop
 NS.SafeSetColorTexture = SafeSetColorTexture
@@ -7364,6 +7415,7 @@ NS.ApplyAppearance = function()
         _G.SalvageCalcOptionsFrame,
         _G.SalvageCalcRadarFrame,
         _G.SalvageCalcBlacklistFrame,
+        _G.SalvageCalcChangelogFrame,
     }
     local uiScale = db.uiScale or DEFAULTS.uiScale
     for _, root in ipairs(targetFrames) do

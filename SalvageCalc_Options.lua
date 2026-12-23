@@ -3,14 +3,18 @@ ADDON_NAME = ADDON_NAME or "SalvageCalc"
 NS = NS or {}
 
 local OPT_WIDTH = 420
-local OPT_HEIGHT = 486
+local OPT_HEIGHT = 516
 
 local THEME_PRESETS = {
-    { id = "arcane",   name = "Arcane Blue",   bgR = 0.06, bgG = 0.07, bgB = 0.10, borderR = 0.30, borderG = 0.36, borderB = 0.48 },
-    { id = "elvui",    name = "Dark / ElvUI",  bgR = 0.04, bgG = 0.04, bgB = 0.05, borderR = 0.16, borderG = 0.16, borderB = 0.18 },
-    { id = "emerald",  name = "Fel Emerald",   bgR = 0.04, bgG = 0.09, bgB = 0.06, borderR = 0.18, borderG = 0.58, borderB = 0.34 },
-    { id = "crimson",  name = "Blood Crimson", bgR = 0.10, bgG = 0.04, bgB = 0.05, borderR = 0.65, borderG = 0.20, borderB = 0.24 },
-    { id = "gold",     name = "Royal Gold",    bgR = 0.07, bgG = 0.06, bgB = 0.10, borderR = 0.72, borderG = 0.56, borderB = 0.18 },
+    { id = "arcane",    name = "Arcane Blue",    bgR = 0.06, bgG = 0.07, bgB = 0.10, borderR = 0.30, borderG = 0.36, borderB = 0.48 },
+    { id = "elvui",     name = "Dark / ElvUI",   bgR = 0.04, bgG = 0.04, bgB = 0.05, borderR = 0.16, borderG = 0.16, borderB = 0.18 },
+    { id = "emerald",   name = "Fel Emerald",    bgR = 0.04, bgG = 0.09, bgB = 0.06, borderR = 0.18, borderG = 0.58, borderB = 0.34 },
+    { id = "crimson",   name = "Blood Crimson",  bgR = 0.10, bgG = 0.04, bgB = 0.05, borderR = 0.65, borderG = 0.20, borderB = 0.24 },
+    { id = "gold",      name = "Royal Gold",     bgR = 0.07, bgG = 0.06, bgB = 0.10, borderR = 0.72, borderG = 0.56, borderB = 0.18 },
+    { id = "frost",     name = "Frost Sapphire", bgR = 0.04, bgG = 0.08, bgB = 0.13, borderR = 0.28, borderG = 0.68, borderB = 0.92 },
+    { id = "shadow",    name = "Void Amethyst",  bgR = 0.07, bgG = 0.04, bgB = 0.11, borderR = 0.58, borderG = 0.30, borderB = 0.86 },
+    { id = "druidic",   name = "Emerald Grove",  bgR = 0.05, bgG = 0.08, bgB = 0.05, borderR = 0.48, borderG = 0.66, borderB = 0.28 },
+    { id = "parchment", name = "Bronze Copper",  bgR = 0.09, bgG = 0.07, bgB = 0.05, borderR = 0.68, borderG = 0.46, borderB = 0.24 },
 }
 
 local optFrame = nil
@@ -182,7 +186,7 @@ local function CreateOptionsFrame()
 
     -- Section 2: Custom Colors
     local colorHdr = optFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    colorHdr:SetPoint("TOPLEFT", optFrame, "TOPLEFT", 16, -124)
+    colorHdr:SetPoint("TOPLEFT", optFrame, "TOPLEFT", 16, -152)
     colorHdr:SetText("|cffffd100Custom Colors|r")
 
     local function MakeColorRow(yOffset, labelText, getRGB, setRGB)
@@ -211,7 +215,7 @@ local function CreateOptionsFrame()
         return tex
     end
 
-    optRefs.bgSwatchTex = MakeColorRow(-146, "Background Color", function()
+    optRefs.bgSwatchTex = MakeColorRow(-174, "Background Color", function()
         local _, ap = GetAppearance()
         return ap.bgR or 0.06, ap.bgG or 0.07, ap.bgB or 0.10
     end, function(r, g, b)
@@ -220,7 +224,7 @@ local function CreateOptionsFrame()
         ap.bgR, ap.bgG, ap.bgB = r, g, b
     end)
 
-    optRefs.borderSwatchTex = MakeColorRow(-174, "Border Color", function()
+    optRefs.borderSwatchTex = MakeColorRow(-202, "Border Color", function()
         local _, ap = GetAppearance()
         return ap.borderR or 0.30, ap.borderG or 0.36, ap.borderB or 0.48
     end, function(r, g, b)
@@ -229,7 +233,7 @@ local function CreateOptionsFrame()
         ap.borderR, ap.borderG, ap.borderB = r, g, b
     end)
 
-    optRefs.accentSwatchTex = MakeColorRow(-202, "Accent Color (Chart)", function()
+    optRefs.accentSwatchTex = MakeColorRow(-230, "Accent Color (Chart)", function()
         local _, ap = GetAppearance()
         return ap.accentR or 0.33, ap.accentG or 0.80, ap.accentB or 1.00
     end, function(r, g, b)
@@ -239,7 +243,7 @@ local function CreateOptionsFrame()
 
     local classColBtn = CreateFrame("Button", nil, optFrame, "UIPanelButtonTemplate")
     classColBtn:SetSize(110, 22)
-    classColBtn:SetPoint("TOPLEFT", optFrame, "TOPLEFT", 16, -230)
+    classColBtn:SetPoint("TOPLEFT", optFrame, "TOPLEFT", 16, -258)
     classColBtn:SetText("Class Color")
     classColBtn:SetScript("OnClick", function()
         if UnitClass and RAID_CLASS_COLORS then
@@ -270,7 +274,7 @@ local function CreateOptionsFrame()
 
     -- Section 3: Text Size, UI Scale & Opacity
     local sizeHdr = optFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    sizeHdr:SetPoint("TOPLEFT", optFrame, "TOPLEFT", 16, -264)
+    sizeHdr:SetPoint("TOPLEFT", optFrame, "TOPLEFT", 16, -292)
     sizeHdr:SetText("|cffffd100Text Size, Scale & Opacity|r")
 
     local function MakeStepper(yOffset, labelText, onStep)
@@ -298,7 +302,7 @@ local function CreateOptionsFrame()
         return valText
     end
 
-    optRefs.fontValText = MakeStepper(-286, "Text Size (All Windows)", function(dir)
+    optRefs.fontValText = MakeStepper(-314, "Text Size (All Windows)", function(dir)
         local _, ap = GetAppearance()
         local cur = ap.fontScale or 1.0
         local nxt = math.max(0.85, math.min(1.35, math.floor((cur + dir * 0.05) * 100 + 0.5) / 100))
@@ -306,7 +310,7 @@ local function CreateOptionsFrame()
         if NS.ApplyAppearance then NS.ApplyAppearance() end
     end)
 
-    optRefs.scaleValText = MakeStepper(-316, "Window UI Scale", function(dir)
+    optRefs.scaleValText = MakeStepper(-344, "Window UI Scale", function(dir)
         local db = GetAppearance()
         local cur = db.uiScale or 1.0
         if NS.SetUIScale then
@@ -315,7 +319,7 @@ local function CreateOptionsFrame()
         if NS.ApplyAppearance then NS.ApplyAppearance() end
     end)
 
-    optRefs.opacityValText = MakeStepper(-346, "Background Opacity", function(dir)
+    optRefs.opacityValText = MakeStepper(-374, "Background Opacity", function(dir)
         local db = GetAppearance()
         local cur = db.windowOpacity or 1.0
         if NS.SetWindowOpacity then
@@ -326,7 +330,7 @@ local function CreateOptionsFrame()
     -- Professions Overlay toggle
     local shuffleCheck = CreateFrame("CheckButton", nil, optFrame, "UICheckButtonTemplate")
     shuffleCheck:SetSize(22, 22)
-    shuffleCheck:SetPoint("TOPLEFT", optFrame, "TOPLEFT", 14, -378)
+    shuffleCheck:SetPoint("TOPLEFT", optFrame, "TOPLEFT", 14, -406)
     shuffleCheck:SetScript("OnClick", function(self)
         local db = GetAppearance()
         db.enableCraftShuffle = self:GetChecked() and true or false
@@ -383,7 +387,7 @@ local function CreateOptionsFrame()
 
     -- Reset to Default button
     local resetBtn = CreateFrame("Button", nil, optFrame, "UIPanelButtonTemplate")
-    resetBtn:SetSize(134, 24)
+    resetBtn:SetSize(114, 24)
     resetBtn:SetPoint("BOTTOMLEFT", optFrame, "BOTTOMLEFT", 16, 14)
     resetBtn:SetText("Reset Theme")
     resetBtn:SetScript("OnClick", function()
@@ -400,23 +404,57 @@ local function CreateOptionsFrame()
         RefreshOptionsUI()
         NS.PrintMsg("Appearance reset to Arcane Blue defaults.")
     end)
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(resetBtn, "Reset Theme", {
+            "Resets colors, border style, text size, UI scale, and background opacity back to the Arcane Blue default theme."
+        })
+    end
 
     local resetPosBtn = CreateFrame("Button", nil, optFrame, "UIPanelButtonTemplate")
     resetPosBtn:SetSize(134, 24)
-    resetPosBtn:SetPoint("LEFT", resetBtn, "RIGHT", 8, 0)
+    resetPosBtn:SetPoint("LEFT", resetBtn, "RIGHT", 6, 0)
     resetPosBtn:SetText("Reset Pos & Size")
     resetPosBtn:SetScript("OnClick", function()
         if NS.ResetAllPositionsAndSizes then
             NS.ResetAllPositionsAndSizes()
         end
     end)
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(resetPosBtn, "Reset Positions & Sizes", {
+            "Moves every SalvageCalc window and the minimap button back to their default positions and sizes."
+        })
+    end
+
+    local whatsNewBtn = CreateFrame("Button", nil, optFrame, "UIPanelButtonTemplate")
+    whatsNewBtn:SetSize(102, 24)
+    whatsNewBtn:SetPoint("LEFT", resetPosBtn, "RIGHT", 6, 0)
+    whatsNewBtn:SetText("What's New")
+    whatsNewBtn:SetScript("OnClick", function()
+        if type(NS.ToggleChangelogFrame) == "function" then
+            NS.ToggleChangelogFrame(true)
+        end
+    end)
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(whatsNewBtn, "What's New (/sc news)", {
+            "Opens the SalvageCalc release highlights popup showing what was added in recent versions."
+        })
+    end
+
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(classColBtn, "Class Color", {
+            "Sets your window border color and Dashboard chart accent color to match your current character's class color."
+        })
+        NS.AttachTooltip(borderStyleBtn, "Border Style", {
+            "Toggles between WoW's Classic textured tooltip border and a minimalist Flat 1px ElvUI-style border."
+        })
+    end
 
     optFrame:SetScript("OnShow", RefreshOptionsUI)
     optFrame:Hide()
     local OPT_WIDTH_SAFE = optFrame:GetWidth()
     if OPT_WIDTH_SAFE and OPT_WIDTH_SAFE < 420 then optFrame:SetWidth(420) end
     if type(NS.MakeWindowResizable) == "function" then
-        NS.MakeWindowResizable(optFrame, "options", 420, 468, 720, 620, nil)
+        NS.MakeWindowResizable(optFrame, "options", 420, 496, 720, 640, nil)
     end
     return optFrame
 end

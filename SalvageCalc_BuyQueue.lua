@@ -1707,6 +1707,14 @@ local function CreateBuyQueueFrame()
         RefreshBuyQueueUI()
     end)
     buyRefs.sortBtn = sortBtn
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(sortBtn, "Sort Buy Queue", {
+            "Cycles how deals are ordered:",
+            "• Profit: Highest raw gold profit per item first.",
+            "• Profit %: Highest ROI (profit / buyout * 100) first — best return per gold spent.",
+            "• Price: Cheapest buyout price first."
+        })
+    end
 
     local radarBtn = CreateFrame("Button", nil, buyFrame, "UIPanelButtonTemplate")
     radarBtn:SetSize(56, 22)
@@ -1890,6 +1898,12 @@ local function CreateBuyQueueFrame()
         RefreshBuyQueueUI()
     end)
     buyRefs.capCheck = capCheck
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(capCheck, "Stop at Session Cap", {
+            "Pauses buying automatically once your Uncommon items (bags + mailbox) reach the target number.",
+            "Helps prevent overbuying more gear than you want to disenchant in one session."
+        })
+    end
 
     local capLabel = ctrlPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     capLabel:SetPoint("LEFT", capCheck, "RIGHT", 1, 0)
@@ -1930,6 +1944,12 @@ local function CreateBuyQueueFrame()
         RebuildQueueFromScannedDeals()
     end)
     buyRefs.skipHighRiskCheck = skipHighRiskCheck
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(skipHighRiskCheck, "Skip High Risk (ilvl 56–65)", {
+            "Hides ilvl 56–65 brackets from scans and the queue.",
+            "These items rely heavily on volatile Essence/Shard rolls and cost more gold per click — recommended off only for larger batches."
+        })
+    end
 
     local skipHighRiskLabel = ctrlPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     skipHighRiskLabel:SetPoint("LEFT", skipHighRiskCheck, "RIGHT", 1, 0)
@@ -1947,6 +1967,12 @@ local function CreateBuyQueueFrame()
         RebuildQueueFromScannedDeals()
     end)
     buyRefs.includeWeaponsCheck = includeWeaponsCheck
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(includeWeaponsCheck, "Include Weapons (Synced)", {
+            "Includes Uncommon Weapons in AH scans using their real 20% Dust / 75% Essence / 5% Shard drop table.",
+            "Two-way synced with the Include Weapons checkbox in the Main window."
+        })
+    end
 
     local includeWeaponsLabel = ctrlPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     includeWeaponsLabel:SetPoint("LEFT", includeWeaponsCheck, "RIGHT", 1, 0)
