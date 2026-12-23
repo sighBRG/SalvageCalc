@@ -1236,7 +1236,7 @@ local function CreateChangelogFrame()
     clFrame:SetScale(db.uiScale or 1.0)
     clFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
     clFrame:SetFrameStrata("DIALOG")
-    if clFrame.SetToplevel then clFrame.SetToplevel(true) end
+    if clFrame.SetToplevel then clFrame:SetToplevel(true) end
     clFrame:SetMovable(true)
     clFrame:EnableMouse(true)
     clFrame:RegisterForDrag("LeftButton")
