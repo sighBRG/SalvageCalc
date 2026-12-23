@@ -1198,6 +1198,10 @@ local CL_HEIGHT = 400
 local clFrame = nil
 
 local WHATS_NEW_TEXT = table.concat({
+    "|cffffd100v1.7.1 — Buy Queue Throttle-Stall Fix|r",
+    "• |cff40ff40Throttle-Stall Safeguard:|r Buy Queue scans now time out cleanly (~7s) if Blizzard's AH throttle stays busy instead of hanging forever at Checking X / Y items.",
+    "• Fixed a minor index skip when yielding during a purchase.",
+    "",
     "|cffffd100v1.7.0 — Bid-Only Auctions, Themes, What's New & Tooltips|r",
     "• |cff40ff40Inc. Bids & Sort: Time:|r Optional |cffffffffInc. Bids|r toggle in Buy Queue for bid-only auctions (tagged |cff55ccff[BID]|r, skips your own high bids, shows Time Left, doesn't count bids as bought until won) + |cffffffffSort: Time|r (Short first!).",
     "• |cff40ff404 New Theme Presets:|r Frost Sapphire, Void Amethyst, Emerald Grove & Bronze Copper (now a clean 3x3 grid in Appearance).",
