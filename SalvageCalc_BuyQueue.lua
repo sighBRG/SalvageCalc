@@ -73,8 +73,11 @@ local function GetDB()
     if type(db.buyMinRoiPct) ~= "number" or db.buyMinRoiPct < 0 then
         db.buyMinRoiPct = 0
     end
-    if db.buySortMode ~= "profit" and db.buySortMode ~= "profitPct" and db.buySortMode ~= "price" then
+    if db.buySortMode ~= "profit" and db.buySortMode ~= "profitPct" and db.buySortMode ~= "price" and db.buySortMode ~= "timeLeft" then
         db.buySortMode = "profit"
+    end
+    if type(db.buyIncludeBids) ~= "boolean" then
+        db.buyIncludeBids = false
     end
     if type(db.buyEnabledBrackets) ~= "table" then
         db.buyEnabledBrackets = {}
@@ -187,6 +190,14 @@ local function GetProfitPct(entry)
     return ((entry.profit or 0) / entry.buyoutPrice) * 100
 end
 
+local function FormatTimeLeft(band)
+    if band == 0 then return "|cffff5555Short (<30m)|r" end
+    if band == 1 then return "|cffffaa33Medium (30m-2h)|r" end
+    if band == 2 then return "|cffffff66Long (2h-12h)|r" end
+    if band == 3 then return "|cff88ff88Very Long (12h-48h)|r" end
+    return nil
+end
+
 local function SortBuyQueue()
     local db = GetDB()
     if db.buySortMode == "price" then
@@ -200,6 +211,15 @@ local function SortBuyQueue()
             local pctA = GetProfitPct(a)
             local pctB = GetProfitPct(b)
             if pctA ~= pctB then return pctA > pctB end
+            if a.profit ~= b.profit then return a.profit > b.profit end
+            if a.buyoutPrice ~= b.buyoutPrice then return a.buyoutPrice < b.buyoutPrice end
+            return (a.name or "") < (b.name or "")
+        end)
+    elseif db.buySortMode == "timeLeft" then
+        table.sort(buyQueue, function(a, b)
+            local tlA = (type(a.timeLeft) == "number") and a.timeLeft or 9
+            local tlB = (type(b.timeLeft) == "number") and b.timeLeft or 9
+            if tlA ~= tlB then return tlA < tlB end
             if a.profit ~= b.profit then return a.profit > b.profit end
             if a.buyoutPrice ~= b.buyoutPrice then return a.buyoutPrice < b.buyoutPrice end
             return (a.name or "") < (b.name or "")
@@ -386,22 +406,34 @@ local function ConfirmPendingPurchase()
     if not p then return end
     pendingPurchase = nil
 
-    sessionBoughtCount = sessionBoughtCount + 1
-    sessionSpentCopper = sessionSpentCopper + p.buyoutPrice
-    sessionEstProfitCopper = sessionEstProfitCopper + p.profit
-    if type(NS.RecordBoughtItem) == "function" then
-        NS.RecordBoughtItem(p.itemID, p.buyoutPrice, p.name, p.ilvl)
-    end
-
     local prefix = wheelWatchActive and "|cff40ff40[WATCH]|r " or ""
-    statusOverrideText = string.format(
-        "%s|cff40ff40Bought:|r |cffffffff%s|r for %s (|cff40ff40+%s|r) — |cffaaaaaa%d left|r",
-        prefix,
-        p.name or "Item",
-        NS.FormatMoney(p.buyoutPrice),
-        NS.FormatMoney(p.profit),
-        #buyQueue
-    )
+    if p.isBid then
+        -- Do NOT record a bid as bought/spent in Dashboard until actually won
+        statusOverrideText = string.format(
+            "%s|cff55ccffBid placed:|r |cffffffff%s|r for %s (|cff40ff40+%s if won|r) — |cffaaaaaa%d left|r",
+            prefix,
+            p.name or "Item",
+            NS.FormatMoney(p.buyoutPrice),
+            NS.FormatMoney(p.profit),
+            #buyQueue
+        )
+    else
+        sessionBoughtCount = sessionBoughtCount + 1
+        sessionSpentCopper = sessionSpentCopper + p.buyoutPrice
+        sessionEstProfitCopper = sessionEstProfitCopper + p.profit
+        if type(NS.RecordBoughtItem) == "function" then
+            NS.RecordBoughtItem(p.itemID, p.buyoutPrice, p.name, p.ilvl)
+        end
+
+        statusOverrideText = string.format(
+            "%s|cff40ff40Bought:|r |cffffffff%s|r for %s (|cff40ff40+%s|r) — |cffaaaaaa%d left|r",
+            prefix,
+            p.name or "Item",
+            NS.FormatMoney(p.buyoutPrice),
+            NS.FormatMoney(p.profit),
+            #buyQueue
+        )
+    end
     PlayBoughtSound()
 
     local db = GetDB()
@@ -438,9 +470,11 @@ local function BeginPendingPurchase(entry, liveEval, moneyBefore)
         buyoutPrice = entry.buyoutPrice,
         profit = liveEval.profit,
         moneyBefore = moneyBefore,
+        isBid = entry.isBid and true or false,
     }
     local prefix = wheelWatchActive and "|cff40ff40[WATCH]|r " or ""
-    statusOverrideText = string.format("%s|cff55ccffBuying:|r |cffffffff%s|r...", prefix, entry.name or "Item")
+    statusOverrideText = string.format("%s|cff55ccff%s:|r |cffffffff%s|r...",
+        prefix, entry.isBid and "Bidding" or "Buying", entry.name or "Item")
     if buyRefs.scrollFrame and type(buyRefs.scrollFrame.SetVerticalScroll) == "function" then
         pcall(buyRefs.scrollFrame.SetVerticalScroll, buyRefs.scrollFrame, 0)
     end
@@ -768,10 +802,21 @@ ProcessModernItemSearchResults = function(itemKey, fromWatchdog)
         for i = 1, numResults do
             local okInfo, info = pcall(C_AuctionHouse.GetItemSearchResultInfo, queryKey, i)
             if okInfo and type(info) == "table" and info.auctionID and not info.containsOwnerItem then
+                local db = GetDB()
                 local buyout = info.buyoutAmount
+                local isBid = false
+                local targetPrice = buyout
+                local playerName = (type(UnitName) == "function" and UnitName("player")) or ""
+                if (not buyout or buyout <= 0) and db.buyIncludeBids then
+                    local minBid = info.minBid
+                    if minBid and minBid > 0 and info.bidder ~= playerName then
+                        isBid = true
+                        targetPrice = minBid
+                    end
+                end
                 local uniqueKey = "m:" .. tostring(info.auctionID)
-                if buyout and buyout > 0 and not skippedKeys[uniqueKey] and not boughtKeys[uniqueKey] then
-                    local eval = EvaluateDeal(info.itemLink, queryKey.itemID, queryKey.itemLevel, buyout, cand.eval and cand.eval.isWeapon)
+                if targetPrice and targetPrice > 0 and not skippedKeys[uniqueKey] and not boughtKeys[uniqueKey] then
+                    local eval = EvaluateDeal(info.itemLink, queryKey.itemID, queryKey.itemLevel, targetPrice, cand.eval and cand.eval.isWeapon)
                     if eval then
                         local seller = (type(info.owners) == "table" and info.owners[1]) or ""
                         -- Deduplicate by auctionID
@@ -795,7 +840,9 @@ ProcessModernItemSearchResults = function(itemKey, fromWatchdog)
                                 ilvl = eval.ilvl,
                                 isWeapon = eval.isWeapon,
                                 bracket = eval.bracket,
-                                buyoutPrice = buyout,
+                                buyoutPrice = targetPrice,
+                                isBid = isBid,
+                                timeLeft = (type(info.timeLeft) == "number") and info.timeLeft or nil,
                                 breakEven = eval.breakEven,
                                 profit = eval.profit,
                                 seller = seller,
@@ -903,14 +950,27 @@ local function ProcessLegacyAuctionListUpdate()
     local addedAny = false
 
     for idx = 1, batchCount do
-        local name, texture, count, quality, _, _, _, _, _, buyoutPrice, _, _, _, owner = GetAuctionItemInfo("list", idx)
+        local name, texture, count, quality, _, _, _, minBid, minIncrement, buyoutPrice, bidAmount, highBidder, _, owner = GetAuctionItemInfo("list", idx)
         local itemLink = (type(GetAuctionItemLink) == "function") and GetAuctionItemLink("list", idx) or nil
-        if buyoutPrice and buyoutPrice > 0 and owner ~= playerName and (quality == nil or quality == 2 or (db.buyIncludeRare and quality == 3)) then
+        local isBid = false
+        local targetPrice = buyoutPrice
+        if (not buyoutPrice or buyoutPrice <= 0) and db.buyIncludeBids then
+            if highBidder ~= playerName then
+                local nextBid = (bidAmount and bidAmount > 0) and (bidAmount + (minIncrement or 0)) or (minBid or 0)
+                if nextBid > 0 then
+                    isBid = true
+                    targetPrice = nextBid
+                end
+            end
+        end
+        if targetPrice and targetPrice > 0 and owner ~= playerName and (quality == nil or quality == 2 or (db.buyIncludeRare and quality == 3)) then
             local itemID = itemLink and tonumber(itemLink:match("item:(%d+)")) or nil
-            local uniqueKey = string.format("l:%d:%d:%s:%d", legacyPage, idx, tostring(itemID or name or ""), buyoutPrice)
+            local uniqueKey = string.format("l:%d:%d:%s:%d", legacyPage, idx, tostring(itemID or name or ""), targetPrice)
             if not skippedKeys[uniqueKey] and not boughtKeys[uniqueKey] then
-                local eval = EvaluateDeal(itemLink, itemID, nil, buyoutPrice, nil)
+                local eval = EvaluateDeal(itemLink, itemID, nil, targetPrice, nil)
                 if eval then
+                    local rawTL = (type(GetAuctionItemTimeLeft) == "function") and GetAuctionItemTimeLeft("list", idx) or nil
+                    local tlBand = (type(rawTL) == "number" and rawTL >= 1) and (rawTL - 1) or nil
                     local deal = {
                         mode = "legacy",
                         uniqueKey = uniqueKey,
@@ -923,7 +983,9 @@ local function ProcessLegacyAuctionListUpdate()
                         ilvl = eval.ilvl,
                         isWeapon = eval.isWeapon,
                         bracket = eval.bracket,
-                        buyoutPrice = buyoutPrice,
+                        buyoutPrice = targetPrice,
+                        isBid = isBid,
+                        timeLeft = tlBand,
                         breakEven = eval.breakEven,
                         profit = eval.profit,
                         seller = owner or "",
@@ -1110,7 +1172,16 @@ local function ExecuteBuyNext()
             for i = 1, numRes do
                 local okInfo, info = pcall(C_AuctionHouse.GetItemSearchResultInfo, entry.itemKey, i)
                 if okInfo and type(info) == "table" and info.auctionID == entry.auctionID then
-                    if info.buyoutAmount == entry.buyoutPrice and info.buyoutAmount <= liveEval.maxBuyout then
+                    if entry.isBid then
+                        local playerName = (type(UnitName) == "function" and UnitName("player")) or ""
+                        if (not info.buyoutAmount or info.buyoutAmount <= 0)
+                            and info.minBid == entry.buyoutPrice
+                            and info.minBid <= liveEval.maxBuyout
+                            and info.bidder ~= playerName
+                        then
+                            foundMatch = true
+                        end
+                    elseif info.buyoutAmount == entry.buyoutPrice and info.buyoutAmount <= liveEval.maxBuyout then
                         foundMatch = true
                     end
                     break
@@ -1154,9 +1225,15 @@ local function ExecuteBuyNext()
 
         local function MatchesAt(idx)
             if idx < 1 or idx > batchCount then return false end
-            local _, _, _, _, _, _, _, _, _, curBuyout, _, _, _, curOwner = GetAuctionItemInfo("list", idx)
+            local _, _, _, _, _, _, _, curMinBid, curMinInc, curBuyout, curBidAmt, curHighBidder, _, curOwner = GetAuctionItemInfo("list", idx)
             local curLink = (type(GetAuctionItemLink) == "function") and GetAuctionItemLink("list", idx) or nil
-            if curBuyout ~= entry.buyoutPrice or curBuyout > liveEval.maxBuyout then
+            if entry.isBid then
+                local playerName = (type(UnitName) == "function" and UnitName("player")) or ""
+                local curNextBid = (curBidAmt and curBidAmt > 0) and (curBidAmt + (curMinInc or 0)) or (curMinBid or 0)
+                if (curBuyout and curBuyout > 0) or curNextBid ~= entry.buyoutPrice or curNextBid > liveEval.maxBuyout or curHighBidder == playerName then
+                    return false
+                end
+            elseif curBuyout ~= entry.buyoutPrice or curBuyout > liveEval.maxBuyout then
                 return false
             end
             if entry.itemLink and curLink and curLink == entry.itemLink then
@@ -1369,6 +1446,9 @@ local function UpdateBuyControlsUI()
     if buyRefs.includeRareCheck then
         buyRefs.includeRareCheck:SetChecked(db.buyIncludeRare)
     end
+    if buyRefs.includeBidsCheck then
+        buyRefs.includeBidsCheck:SetChecked(db.buyIncludeBids == true)
+    end
     if buyRefs.salvagerCheck then
         buyRefs.salvagerCheck:SetChecked(db.salvagerActive)
     end
@@ -1383,6 +1463,8 @@ local function UpdateBuyControlsUI()
             buyRefs.sortBtn:SetText("Sort: Price")
         elseif db.buySortMode == "profitPct" then
             buyRefs.sortBtn:SetText("Sort: Profit %")
+        elseif db.buySortMode == "timeLeft" then
+            buyRefs.sortBtn:SetText("Sort: Time")
         else
             buyRefs.sortBtn:SetText("Sort: Profit")
         end
@@ -1522,11 +1604,22 @@ RefreshBuyQueueUI = function()
                     else
                         GameTooltip:SetText(self.entry.name or "Auction Item", 0.2, 1.0, 0.2)
                     end
-                    GameTooltip:AddDoubleLine("Buyout Price:", NS.FormatMoney(self.entry.buyoutPrice), 0.9, 0.9, 0.9, 1, 1, 1)
+                    GameTooltip:AddDoubleLine(self.entry.isBid and "Bid Price:" or "Buyout Price:", NS.FormatMoney(self.entry.buyoutPrice), 0.9, 0.9, 0.9, 1, 1, 1)
+                    if self.entry.isBid then
+                        GameTooltip:AddDoubleLine("Type:", "|cff55ccffBid Only (no buyout)|r", 0.7, 0.7, 0.7, 1, 1, 1)
+                    end
+                    local tlText = FormatTimeLeft(self.entry.timeLeft)
+                    if tlText then
+                        GameTooltip:AddDoubleLine("Time Left:", tlText, 0.7, 0.7, 0.7, 1, 1, 1)
+                    end
                     GameTooltip:AddDoubleLine("Expected Net (-5%):", NS.FormatMoney(self.entry.breakEven), 0.4, 0.85, 1.0, 1, 1, 1)
                     GameTooltip:AddDoubleLine("Est. Profit:", string.format("|cff40ff40+%s (%+.1f%%)|r", NS.FormatMoney(self.entry.profit), GetProfitPct(self.entry)), 0.25, 1.0, 0.45, 1, 1, 1)
                     if self.entry.seller and self.entry.seller ~= "" then
                         GameTooltip:AddDoubleLine("Seller:", self.entry.seller, 0.7, 0.7, 0.7, 0.9, 0.9, 0.9)
+                    end
+                    if self.entry.isBid then
+                        GameTooltip:AddLine(" ")
+                        GameTooltip:AddLine("Bids are NOT counted as bought until you win the auction.", 0.75, 0.88, 1.0, true)
                     end
                     GameTooltip:Show()
                 end
@@ -1560,7 +1653,8 @@ RefreshBuyQueueUI = function()
             row.nameText:SetTextColor(0.20, 1.00, 0.20)
         end
         row.icon:SetTexture(entry.icon or NS.FALLBACK_ICON)
-        row.nameText:SetText(string.format("%s (%d)", entry.name or "Item", entry.ilvl or 0))
+        local bidPrefix = entry.isBid and "|cff55ccff[BID]|r " or ""
+        row.nameText:SetText(string.format("%s%s (%d)", bidPrefix, entry.name or "Item", entry.ilvl or 0))
         row.buyoutText:SetText(NS.FormatMoney(entry.buyoutPrice))
         if db.buySortMode == "profitPct" then
             row.profitText:SetText(string.format("|cff40ff40%+.1f%%|r", GetProfitPct(entry)))
@@ -1700,6 +1794,8 @@ local function CreateBuyQueueFrame()
             d.buySortMode = "profitPct"
         elseif d.buySortMode == "profitPct" then
             d.buySortMode = "price"
+        elseif d.buySortMode == "price" then
+            d.buySortMode = "timeLeft"
         else
             d.buySortMode = "profit"
         end
@@ -1712,7 +1808,8 @@ local function CreateBuyQueueFrame()
             "Cycles how deals are ordered:",
             "• Profit: Highest raw gold profit per item first.",
             "• Profit %: Highest ROI (profit / buyout * 100) first — best return per gold spent.",
-            "• Price: Cheapest buyout price first."
+            "• Price: Cheapest buyout / bid price first.",
+            "• Time: Shortest remaining auction time first (Short <30m at top — great for bidding!)."
         })
     end
 
@@ -2100,6 +2197,27 @@ local function CreateBuyQueueFrame()
     minRoiBox:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     buyRefs.minRoiBox = minRoiBox
 
+    local includeBidsCheck = CreateFrame("CheckButton", nil, ctrlPanel, "UICheckButtonTemplate")
+    includeBidsCheck:SetSize(22, 22)
+    includeBidsCheck:SetPoint("LEFT", minRoiBox, "RIGHT", 10, 0)
+    includeBidsCheck:SetScript("OnClick", function(self)
+        local d = GetDB()
+        d.buyIncludeBids = self:GetChecked() and true or false
+        RebuildQueueFromScannedDeals()
+    end)
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(includeBidsCheck, "Include Bid-Only Auctions", {
+            "Off (default): Shows instant buyout auctions only.",
+            "On: Also includes bid-only auctions (no buyout) marked with [BID].",
+            "Skips auctions where you are already high bidder, shows Time Left in tooltips, and never counts a bid as bought until you win."
+        })
+    end
+    buyRefs.includeBidsCheck = includeBidsCheck
+
+    local includeBidsLabel = ctrlPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    includeBidsLabel:SetPoint("LEFT", includeBidsCheck, "RIGHT", 1, 0)
+    includeBidsLabel:SetText("Inc. Bids")
+
     local resetSkippedBtn = CreateFrame("Button", nil, ctrlPanel, "UIPanelButtonTemplate")
     resetSkippedBtn:SetSize(78, 20)
     resetSkippedBtn:SetPoint("RIGHT", ctrlPanel, "RIGHT", -8, 0)
@@ -2414,9 +2532,12 @@ NS.OnResetPositions = function()
 end
 
 RebuildQueueFromScannedDeals = function()
+    local db = GetDB()
     local kept = {}
     for _, entry in ipairs(scannedDeals) do
-        if not entry._removed and not skippedKeys[entry.uniqueKey] and not boughtKeys[entry.uniqueKey] then
+        if not entry._removed and not skippedKeys[entry.uniqueKey] and not boughtKeys[entry.uniqueKey]
+            and (not entry.isBid or db.buyIncludeBids)
+        then
             local eval = EvaluateDeal(entry.itemLink, entry.itemID, entry.ilvl, entry.buyoutPrice, entry.isWeapon)
             if eval then
                 entry.breakEven = eval.breakEven

@@ -1,6 +1,10 @@
 # Changelog
 
 ## v1.7.0 (2026)
+- **NEW — `Inc. Bids` (Bid-Only Auctions) & `Sort: Time` in `Buy Queue`:**
+  - Added an optional **`Inc. Bids`** checkbox in `Buy Queue` Row 4 (off by default, saved in `SalvageCalcDB.buyIncludeBids`) covering both modern `C_AuctionHouse` and legacy Classic AH bid-only auctions (no buyout).
+  - Bid-only rows are clearly tagged **`[BID]`**, display **Time Left** (`Short <30m` / `Medium` / `Long` / `Very Long`) in tooltips, skip auctions where you are already high bidder, verify live `minBid` before bidding, and **do not count bids as bought/spent** in `Dashboard` until you actually win them.
+  - Added **`Sort: Time`** to the `Buy Queue` sort button (`Profit` → `Profit %` → `Price` → **`Time`**) so shortest expiring auctions float right to the top!
 - **NEW — 4 Additional Theme Presets (3×3 Grid in `Appearance`):**
   - Added **`Frost Sapphire`**, **`Void Amethyst`**, **`Emerald Grove`**, and **`Bronze Copper`** alongside the existing 5 presets (now **9 themes** in a symmetrical 3×3 grid inside `/sc options`).
 - **NEW — `What's New` Changelog Popup (`/sc news`):**

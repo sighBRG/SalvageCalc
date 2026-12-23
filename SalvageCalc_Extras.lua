@@ -1198,7 +1198,8 @@ local CL_HEIGHT = 400
 local clFrame = nil
 
 local WHATS_NEW_TEXT = table.concat({
-    "|cffffd100v1.7.0 — Themes, What's New & Beginner Tooltips|r",
+    "|cffffd100v1.7.0 — Bid-Only Auctions, Themes, What's New & Tooltips|r",
+    "• |cff40ff40Inc. Bids & Sort: Time:|r Optional |cffffffffInc. Bids|r toggle in Buy Queue for bid-only auctions (tagged |cff55ccff[BID]|r, skips your own high bids, shows Time Left, doesn't count bids as bought until won) + |cffffffffSort: Time|r (Short first!).",
     "• |cff40ff404 New Theme Presets:|r Frost Sapphire, Void Amethyst, Emerald Grove & Bronze Copper (now a clean 3x3 grid in Appearance).",
     "• |cff40ff40What's New Popup:|r Automatically shows highlights once after each update (re-open anytime via |cffffffff/sc news|r or Appearance -> What's New).",
     "• |cff40ff40Detailed Hover Tooltips:|r Every button, tab, checkbox, and filter across Main, Buy Queue, DE Queue, Dashboard, Radar, Blacklist, and Appearance now explains exactly what it does for new players.",
