@@ -38,6 +38,7 @@ local modernCandidateIdx = 0
 local modernCandidateGen = 0
 local modernBrowseGen = 0
 local modernWaitingThrottle = false
+local modernThrottleRetries = 0
 local modernBrowseMoreCount = 0
 local modernFoundSoundPlayed = false
 
@@ -536,6 +537,7 @@ StopScan = function(silent)
     modernCandidates = {}
     modernCandidateIdx = 0
     modernWaitingThrottle = false
+    modernThrottleRetries = 0
     modernBrowseMoreCount = 0
     legacyWaitingQuery = false
     legacyPendingPageLoad = nil
@@ -593,8 +595,18 @@ local function QueryNextModernCandidate(token)
     if type(C_AuctionHouse.IsThrottledMessageSystemReady) == "function"
         and not C_AuctionHouse.IsThrottledMessageSystemReady()
     then
+        modernThrottleRetries = modernThrottleRetries + 1
+        if modernThrottleRetries > 20 then
+            modernThrottleRetries = 0
+            modernWaitingThrottle = false
+            NS.PrintMsg("Buy Queue scan stopped — AH server throttle stayed busy (another addon scanning or server lag). Click Re-Scan in a few seconds.")
+            statusOverrideText = "|cffffaa33AH throttle busy — scan paused. Wait a moment and click Re-Scan.|r"
+            FinishScan()
+            return
+        end
         modernCandidateIdx = modernCandidateIdx - 1
         modernWaitingThrottle = true
+        if UpdateBuyStatusText then UpdateBuyStatusText() end
         if C_Timer and type(C_Timer.After) == "function" then
             C_Timer.After(0.35, function()
                 if token == scanToken and scanState == "fetching" and modernWaitingThrottle then
@@ -608,11 +620,18 @@ local function QueryNextModernCandidate(token)
 
     local now = GetTime and GetTime() or 0
     if now < (buyRefs.scanYieldUntil or 0) then
+        modernCandidateIdx = modernCandidateIdx - 1
         if C_Timer and type(C_Timer.After) == "function" then
-            C_Timer.After((buyRefs.scanYieldUntil - now) + 0.05, function() QueryNextModernCandidate(token) end)
+            C_Timer.After((buyRefs.scanYieldUntil - now) + 0.05, function()
+                if token == scanToken and scanState == "fetching" then
+                    QueryNextModernCandidate(token)
+                end
+            end)
         end
         return
     end
+
+    modernThrottleRetries = 0
 
     modernCandidateGen = modernCandidateGen + 1
     local myGen = modernCandidateGen
