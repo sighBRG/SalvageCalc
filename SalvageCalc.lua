@@ -9,7 +9,7 @@ BINDING_NAME_SALVAGECALC_TOGGLE_MAIN = "Toggle SalvageCalc"
 BINDING_NAME_SALVAGECALC_TOGGLE_BUYQUEUE = "Toggle Buy Queue"
 BINDING_NAME_SALVAGECALC_TOGGLE_DASHBOARD = "Toggle Dashboard"
 
-local ADDON_VERSION = "1.7.1"
+local ADDON_VERSION = "1.7.2"
 local SESSION_TARGET = 200
 local AH_CUT_MULTIPLIER = 0.95
 local DEFAULT_SALVAGER_BONUS = 0.5
@@ -3765,15 +3765,49 @@ local function CreateMainFrame()
     }
 
     local resetAllBtn = CreateFrame("Button", nil, drawerContainer, "UIPanelButtonTemplate")
-    resetAllBtn:SetSize(74, 18)
+    resetAllBtn:SetSize(66, 18)
     resetAllBtn:SetPoint("RIGHT", dHeaderBg, "RIGHT", -4, 0)
     resetAllBtn:SetText("Reset All")
     resetAllBtn:SetScript("OnClick", function()
         db.overrides = {}
-        UpdateMaterialDrawerUI()
-        UpdateBracketTableUI()
+        RefreshAllUI()
+        if type(NS.OnTargetProfitChanged) == "function" then
+            NS.OnTargetProfitChanged()
+        end
         PrintMsg("All manual material overrides cleared.")
     end)
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(resetAllBtn, "Reset All Overrides", {
+            "Clears every manual/locked material price override so SalvageCalc uses live Auctionator prices again."
+        })
+    end
+
+    local lockAllBtn = CreateFrame("Button", nil, drawerContainer, "UIPanelButtonTemplate")
+    lockAllBtn:SetSize(60, 18)
+    lockAllBtn:SetPoint("RIGHT", resetAllBtn, "LEFT", -4, 0)
+    lockAllBtn:SetText("Lock All")
+    lockAllBtn:SetScript("OnClick", function()
+        RefreshLivePrices()
+        local locked = 0
+        for _, mat in ipairs(DRAWER_MATERIALS) do
+            local live = livePrices[mat.id]
+            if type(live) == "number" and live > 0 then
+                db.overrides[mat.id] = live
+                locked = locked + 1
+            end
+        end
+        RefreshAllUI()
+        if type(NS.OnTargetProfitChanged) == "function" then
+            NS.OnTargetProfitChanged()
+        end
+        PrintMsg(string.format("Locked %d material prices as overrides (ignoring Auctionator updates until Reset All).", locked))
+    end)
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(lockAllBtn, "Lock All Live Prices", {
+            "Snapshots all current Auctionator Live prices into manual Overrides so they stay locked when visiting the Neutral AH or avoiding price spikes.",
+            "Click Reset All to return to live Auctionator pricing."
+        })
+    end
 
     -- ScrollFrame for all materials
     local scrollFrame = CreateFrame("ScrollFrame", "SalvageCalcMatScrollFrame", drawerContainer,
@@ -3824,26 +3858,46 @@ local function CreateMainFrame()
         row.livePriceText = livePriceText
 
         local overrideBox = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
-        overrideBox:SetSize(64, 18)
+        overrideBox:SetSize(68, 18)
         overrideBox:SetPoint("LEFT", row, "LEFT", 342, 0)
         overrideBox:SetAutoFocus(false)
-        overrideBox:SetMaxLetters(8)
+        overrideBox:SetMaxLetters(14)
         overrideBox:SetJustifyH("RIGHT")
 
-        local function CommitOverride(box)
-            local raw = (box:GetText() or ""):gsub(",", "."):gsub("%s+", "")
-            if raw == "" then
-                db.overrides[mat.id] = nil
-            else
-                local silverVal = tonumber(raw)
-                if silverVal and silverVal > 0 then
-                    db.overrides[mat.id] = math.floor(silverVal * 100 + 0.5)
-                else
-                    db.overrides[mat.id] = nil
-                end
+        local function ParseOverrideToCopper(text)
+            local s = (text or ""):lower():gsub(",", "."):gsub("%s+", "")
+            if s == "" then return nil end
+            if s:find("[gsc]") then
+                local g = tonumber(s:match("([%d%.]+)g")) or 0
+                local sv = tonumber(s:match("([%d%.]+)s")) or 0
+                local c = tonumber(s:match("([%d%.]+)c")) or 0
+                local total = math.floor(g * 10000 + sv * 100 + c + 0.5)
+                return total > 0 and total or nil
             end
+            local silverVal = tonumber(s)
+            if silverVal and silverVal > 0 then
+                return math.floor(silverVal * 100 + 0.5)
+            end
+            return nil
+        end
+
+        local function CommitOverride(box)
+            local copper = ParseOverrideToCopper(box:GetText())
+            db.overrides[mat.id] = copper
             UpdateMaterialDrawerUI()
             UpdateBracketTableUI()
+            if type(NS.RefreshRadarUI) == "function" then
+                NS.RefreshRadarUI()
+            end
+            if type(NS.OnTargetProfitChanged) == "function" then
+                NS.OnTargetProfitChanged()
+            end
+        end
+        if type(NS.AttachTooltip) == "function" then
+            NS.AttachTooltip(overrideBox, "Manual Price Override", {
+                "Locks this material's price and ignores Auctionator updates until Reset.",
+                "Accepts decimal silver (e.g. 149.23) OR gold/silver/copper (e.g. 1g 49s 23c)."
+            })
         end
 
         overrideBox:SetScript("OnEnterPressed", function(self)

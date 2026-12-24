@@ -1198,6 +1198,10 @@ local CL_HEIGHT = 400
 local clFrame = nil
 
 local WHATS_NEW_TEXT = table.concat({
+    "|cffffd100v1.7.2 — Lock All Prices & g/s/c Overrides|r",
+    "• |cff40ff40Lock All Button:|r Added |cffffffffLock All|r next to |cffffffffReset All|r in Material Prices to snapshot all current live Auctionator prices into locked overrides — perfect before visiting the Neutral AH!",
+    "• |cff40ff40Flexible Override Format:|r Override boxes now accept both decimal silver (|cffffffff149.23|r) and gold/silver/copper (|cffffffff1g 49s 23c|r).",
+    "",
     "|cffffd100v1.7.1 — Buy Queue Throttle-Stall Fix|r",
     "• |cff40ff40Throttle-Stall Safeguard:|r Buy Queue scans now time out cleanly (~7s) if Blizzard's AH throttle stays busy instead of hanging forever at Checking X / Y items.",
     "• Fixed a minor index skip when yielding during a purchase.",

@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.7.2 (2026)
+- **NEW — `Lock All` Material Price Snapshot (Neutral AH Protection):**
+  - Added a 1-click **`Lock All`** button next to **`Reset All`** inside **`Material Prices`** to copy all current live Auctionator prices into locked overrides (ignoring AH updates until you click **`Reset All`**) — ideal before heading to the Neutral AH.
+- **NEW — Flexible `g / s / c` Override Format:**
+  - `Override (s)` input boxes now accept both decimal silver (**`149.23`**) and gold/silver/copper notation (**`1g 49s 23c`**), with a clear hover tooltip and instant sync to **`Buy Queue`** and **`Bracket Radar`**.
+
 ## v1.7.1 (2026)
 - **Bug Fix — `Buy Queue` Throttle-Stall Safeguard:**
   - Added a retry cap (`~7s`) when `C_AuctionHouse.IsThrottledMessageSystemReady()` stays busy (e.g., while another AH addon is scanning or during heavy server lag), preventing `Buy Queue` scans from hanging indefinitely at `Checking X / Y items`.
