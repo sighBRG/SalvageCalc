@@ -3858,11 +3858,14 @@ local function CreateMainFrame()
         row.livePriceText = livePriceText
 
         local overrideBox = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
-        overrideBox:SetSize(68, 18)
+        overrideBox:SetSize(76, 18)
         overrideBox:SetPoint("LEFT", row, "LEFT", 342, 0)
         overrideBox:SetAutoFocus(false)
         overrideBox:SetMaxLetters(14)
         overrideBox:SetJustifyH("RIGHT")
+        if type(overrideBox.SetTextInsets) == "function" then
+            overrideBox:SetTextInsets(4, 7, 0, 0)
+        end
 
         local function ParseOverrideToCopper(text)
             local s = (text or ""):lower():gsub(",", "."):gsub("%s+", "")
@@ -3897,7 +3900,7 @@ local function CreateMainFrame()
             NS.AttachTooltip(overrideBox, "Manual Price Override", {
                 "Locks this material's price and ignores Auctionator updates until Reset.",
                 "Accepts decimal silver (e.g. 149.23) OR gold/silver/copper (e.g. 1g 49s 23c)."
-            })
+            }, "ANCHOR_RIGHT")
         end
 
         overrideBox:SetScript("OnEnterPressed", function(self)
