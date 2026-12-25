@@ -1199,7 +1199,7 @@ local clFrame = nil
 
 local WHATS_NEW_TEXT = table.concat({
     "|cffffd100v1.8.1 — Grouped DE History View|r",
-    "• |cff40ff40View: Log / Grouped:|r Toggle inside |cffffffffDE Queue -> Session / Lifetime|r to merge identical item names (e.g. |cffffffffNightscape Pants (x8)|r) showing total DE count, combined mats, total/avg net value, avg profit, and observed yield per DE on hover.",
+    "• |cff40ff40View: Log / Grouped:|r Toggle inside |cffffffffDE Queue -> Session / Lifetime|r to merge identical base items by |cffffffffitemID|r (including random suffixes like |cffffffffof the Bear|r / |cffffffffof Agility|r). Click any grouped |cffffd100[+]|r row to expand/collapse every individual disenchant and its exact materials!",
     "",
     "|cffffd100v1.8.0 — Learned / Empirical EV Mode|r",
     "• |cff40ff40Use Learned EV (/sc learned):|r Tracks your disenchant yields separately by |cffffffffQuality + Armor/Weapon + ilvl bracket|r so Armor & Weapons never mix, and feeds them back into EV predictions once a bracket reaches your minimum sample size (default |cffffffff25 DEs|r).",

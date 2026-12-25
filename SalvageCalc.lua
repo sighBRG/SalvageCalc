@@ -4056,6 +4056,7 @@ local deUncheckedSlots = {}
 local deRowPool = {}
 local deMatRowPool = {}
 local deLogRowPool = {}
+local deExpandedGroups = {}
 local deRefs = {}
 local deActiveTab = "queue" -- "queue" | "session" | "lifetime"
 local deSessionCount = 0
@@ -5158,6 +5159,9 @@ local function RefreshDEHistoryUI()
 
     local matRowH = 22
     local matChild = deRefs.histMatScrollChild
+    if type(deRefs.SyncHistoryWidths) == "function" then
+        deRefs.SyncHistoryWidths()
+    end
     for i, m in ipairs(sortedMats) do
         local row = deMatRowPool[i]
         if not row then
@@ -5166,6 +5170,7 @@ local function RefreshDEHistoryUI()
 
             local bg = row:CreateTexture(nil, "BACKGROUND")
             bg:SetAllPoints(row)
+            row.bg = bg
             if i % 2 == 0 then
                 SafeSetColorTexture(bg, 0.12, 0.14, 0.19, 0.45)
             else
@@ -5227,10 +5232,10 @@ local function RefreshDEHistoryUI()
         end
     end
 
-    -- 2) Disenchanted Items log (chronological OR grouped by item name)
+    -- 2) Disenchanted Items log (chronological OR grouped by base itemID)
     local isGrouped = (db and db.deGroupHistory == true)
     if deRefs.histLogHeader then
-        deRefs.histLogHeader:SetText(isGrouped and "Disenchanted Items (Grouped by Name)" or "Disenchanted Items (Newest First)")
+        deRefs.histLogHeader:SetText(isGrouped and "Disenchanted Items (Grouped)" or "Disenchanted Items (Newest First)")
     end
     if deRefs.histGroupBtn then
         deRefs.histGroupBtn:SetText(isGrouped and "View: Grouped" or "View: Log")
@@ -5238,31 +5243,47 @@ local function RefreshDEHistoryUI()
 
     local displayList = logList
     if isGrouped then
-        local byName = {}
+        local byKey = {}
         local grouped = {}
         for _, entry in ipairs(logList) do
-            local key = entry.name or ("Item #" .. tostring(entry.itemID or "?"))
-            local g = byName[key]
+            local resolvedID = entry.itemID
+            if not resolvedID and type(entry.link) == "string" then
+                resolvedID = tonumber(entry.link:match("item:(%d+)"))
+            end
+            local key = resolvedID and ("id:" .. tostring(resolvedID)) or ("name:" .. tostring(entry.name or "Item"))
+            local g = byKey[key]
             if not g then
                 g = {
                     isGrouped = true,
-                    name = key,
+                    key = key,
+                    entries = {},
+                    name = entry.name or (resolvedID and ("Item #" .. tostring(resolvedID)) or "Item"),
                     link = entry.link,
                     icon = entry.icon,
                     ilvl = entry.ilvl,
-                    itemID = entry.itemID,
+                    itemID = resolvedID,
                     count = 0,
                     mats = {},
+                    matsById = {},
+                    variantSet = {},
+                    variantList = {},
+                    variantCount = 0,
                     totalNet = 0,
                     pricedNet = 0,
                     totalCost = 0,
                     costCount = 0,
                 }
-                byName[key] = g
+                byKey[key] = g
                 tinsert(grouped, g)
+            end
+            if entry.name and not g.variantSet[entry.name] then
+                g.variantSet[entry.name] = true
+                tinsert(g.variantList, entry.name)
+                g.variantCount = g.variantCount + 1
             end
             local entryNet = GetLogEntryNetValue(entry)
             g.count = g.count + 1
+            tinsert(g.entries, entry)
             g.totalNet = g.totalNet + entryNet
             if entry.cost and entry.cost > 0 then
                 g.totalCost = g.totalCost + entry.cost
@@ -5270,19 +5291,99 @@ local function RefreshDEHistoryUI()
                 g.costCount = g.costCount + 1
             end
             if type(entry.mats) == "table" then
-                for mID, mQty in pairs(entry.mats) do
-                    if type(mQty) == "number" and mQty > 0 then
-                        g.mats[mID] = (g.mats[mID] or 0) + mQty
+                if #entry.mats > 0 then
+                    for _, m in ipairs(entry.mats) do
+                        if type(m) == "table" and m.id and type(m.qty) == "number" and m.qty > 0 then
+                            g.matsById[m.id] = (g.matsById[m.id] or 0) + m.qty
+                        end
+                    end
+                else
+                    for mID, mQty in pairs(entry.mats) do
+                        if type(mQty) == "number" and mQty > 0 then
+                            g.matsById[mID] = (g.matsById[mID] or 0) + mQty
+                        end
                     end
                 end
             end
+        end
+        for _, g in ipairs(grouped) do
+            if g.variantCount > 1 then
+                local baseName = g.itemID and SafeGetItemInfo(g.itemID) or nil
+                if type(baseName) == "string" and baseName ~= "" then
+                    g.name = baseName
+                else
+                    -- Fallback if uncached: longest common word prefix across variants
+                    local words = {}
+                    for w in (g.variantList[1] or ""):gmatch("%S+") do
+                        tinsert(words, w)
+                    end
+                    local prefixLen = #words
+                    for v = 2, #g.variantList do
+                        local vw = {}
+                        for w in g.variantList[v]:gmatch("%S+") do
+                            tinsert(vw, w)
+                        end
+                        local n = math.min(prefixLen, #vw)
+                        local k = 0
+                        while k < n and words[k + 1] == vw[k + 1] do
+                            k = k + 1
+                        end
+                        prefixLen = k
+                    end
+                    while prefixLen > 1 do
+                        local lw = words[prefixLen]:lower()
+                        if lw == "of" or lw == "the" or lw == "de" or lw == "la" or lw == "du" or lw == "des" or lw == "der" then
+                            prefixLen = prefixLen - 1
+                        else
+                            break
+                        end
+                    end
+                    if prefixLen >= 1 then
+                        g.name = table.concat(words, " ", 1, prefixLen)
+                    end
+                end
+            end
+            local list = {}
+            for mID, mQty in pairs(g.matsById) do
+                if type(mQty) == "number" and mQty > 0 then
+                    tinsert(list, { id = mID, qty = mQty })
+                end
+            end
+            table.sort(list, function(a, b)
+                if a.qty ~= b.qty then return a.qty > b.qty end
+                return a.id < b.id
+            end)
+            g.mats = list
         end
         table.sort(grouped, function(a, b)
             if a.count ~= b.count then return a.count > b.count end
             if a.totalNet ~= b.totalNet then return a.totalNet > b.totalNet end
             return (a.name or "") < (b.name or "")
         end)
-        displayList = grouped
+        local flattened = {}
+        for _, g in ipairs(grouped) do
+            g.isExpanded = (g.count > 1 and deExpandedGroups[g.key] == true)
+            tinsert(flattened, g)
+            if g.isExpanded and g.entries then
+                for _, child in ipairs(g.entries) do
+                    tinsert(flattened, {
+                        isChild = true,
+                        parentKey = g.key,
+                        name = child.name,
+                        link = child.link,
+                        icon = child.icon,
+                        ilvl = child.ilvl,
+                        itemID = child.itemID,
+                        mats = child.mats,
+                        netValue = child.netValue,
+                        cost = child.cost,
+                        ts = child.ts,
+                        raw = child,
+                    })
+                end
+            end
+        end
+        displayList = flattened
     end
 
     local logRowH = 24
@@ -5296,6 +5397,7 @@ local function RefreshDEHistoryUI()
 
             local bg = row:CreateTexture(nil, "BACKGROUND")
             bg:SetAllPoints(row)
+            row.bg = bg
             if i % 2 == 0 then
                 SafeSetColorTexture(bg, 0.12, 0.14, 0.19, 0.45)
             else
@@ -5320,7 +5422,7 @@ local function RefreshDEHistoryUI()
 
             local matsText = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             matsText:SetPoint("RIGHT", valText, "LEFT", -6, 0)
-            matsText:SetWidth(134)
+            matsText:SetWidth(deRefs.histLogMatsWidth or 134)
             matsText:SetJustifyH("RIGHT")
             matsText:SetHeight(16)
             if type(matsText.SetWordWrap) == "function" then
@@ -5347,16 +5449,27 @@ local function RefreshDEHistoryUI()
             row:SetScript("OnEnter", function(self)
                 if GameTooltip and self.entry then
                     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                    if self.entry.link and type(GameTooltip.SetHyperlink) == "function" then
-                        pcall(GameTooltip.SetHyperlink, GameTooltip, self.entry.link)
-                        GameTooltip:AddLine(" ")
-                    else
-                        GameTooltip:SetText(self.entry.name or "Disenchanted Item", 0.2, 1.0, 0.2)
-                    end
                     local e = self.entry
+                    local ttLink = e.link
+                    if e.isGrouped and (e.variantCount or 0) > 1 and e.itemID then
+                        ttLink = "item:" .. tostring(e.itemID)
+                    end
+                    if ttLink and type(GameTooltip.SetHyperlink) == "function" then
+                        local ok = pcall(GameTooltip.SetHyperlink, GameTooltip, ttLink)
+                        if ok then
+                            GameTooltip:AddLine(" ")
+                        else
+                            GameTooltip:SetText(e.name or "Disenchanted Item", 0.2, 1.0, 0.2)
+                        end
+                    else
+                        GameTooltip:SetText(e.name or "Disenchanted Item", 0.2, 1.0, 0.2)
+                    end
                     if e.isGrouped then
                         local avgNet = (e.count > 0) and math.floor(e.totalNet / e.count + 0.5) or 0
                         GameTooltip:AddDoubleLine("Times DE'd:", tostring(e.count), 0.9, 0.9, 0.9, 1, 1, 1)
+                        if (e.variantCount or 0) > 1 then
+                            GameTooltip:AddDoubleLine("Variants merged:", tostring(e.variantCount), 0.75, 0.75, 0.75, 1, 1, 1)
+                        end
                         GameTooltip:AddDoubleLine("Total Net (-5%):", FormatMoney(e.totalNet), 0.25, 1.0, 0.45, 1, 1, 1)
                         GameTooltip:AddDoubleLine("Avg Net / DE:", FormatMoney(avgNet), 0.4, 0.85, 1.0, 1, 1, 1)
                         if e.costCount and e.costCount > 0 then
@@ -5371,26 +5484,33 @@ local function RefreshDEHistoryUI()
                             GameTooltip:AddDoubleLine("Avg Profit / DE:", FormatSignedMoney(avgProf), 1.0, 0.82, 0.0, 1, 1, 1)
                         end
                         local hasMat = false
-                        for mID, mQty in pairs(e.mats or {}) do
-                            if mQty and mQty > 0 then
+                        for _, m in ipairs(e.mats or {}) do
+                            if m and m.id and m.qty and m.qty > 0 then
                                 if not hasMat then
                                     GameTooltip:AddLine(" ")
                                     GameTooltip:AddLine("Observed Avg Yield / DE:", 1, 0.82, 0)
                                     hasMat = true
                                 end
-                                local avg = (e.count > 0) and (mQty / e.count) or 0
-                                GameTooltip:AddDoubleLine("  " .. SafeGetItemName(mID),
-                                    string.format("%.2fx (total %d)", avg, mQty), 0.75, 0.88, 1.0, 1, 1, 1)
+                                local avg = (e.count > 0) and (m.qty / e.count) or 0
+                                GameTooltip:AddDoubleLine("  " .. SafeGetItemName(m.id),
+                                    string.format("%.2fx (total %d)", avg, m.qty), 0.75, 0.88, 1.0, 1, 1, 1)
                             end
                         end
+                        if (e.count or 1) > 1 then
+                            GameTooltip:AddLine(" ")
+                            GameTooltip:AddLine(
+                                e.isExpanded and "Click row to collapse individual DEs" or "Click row to expand individual DEs",
+                                0.65, 0.65, 0.65)
+                        end
                     else
-                        local netValEntry = GetLogEntryNetValue(e)
+                        local rawEntry = e.raw or e
+                        local netValEntry = GetLogEntryNetValue(rawEntry)
                         GameTooltip:AddDoubleLine("Looted:",
-                            FormatLogMatsSummary(e.mats, IsLogEntryPending(e)), 0.4, 0.85, 1.0, 1, 1, 1)
+                            FormatLogMatsSummary(rawEntry.mats, IsLogEntryPending(rawEntry)), 0.4, 0.85, 1.0, 1, 1, 1)
                         GameTooltip:AddDoubleLine("Net Value (-5%):", FormatMoney(netValEntry), 0.25, 1.0, 0.45, 1, 1, 1)
-                        if e.cost and e.cost > 0 then
-                            GameTooltip:AddDoubleLine("Bought for:", FormatMoney(e.cost), 0.9, 0.9, 0.9, 1, 1, 1)
-                            GameTooltip:AddDoubleLine("Actual Profit:", FormatSignedMoney(netValEntry - e.cost),
+                        if rawEntry.cost and rawEntry.cost > 0 then
+                            GameTooltip:AddDoubleLine("Bought for:", FormatMoney(rawEntry.cost), 0.9, 0.9, 0.9, 1, 1, 1)
+                            GameTooltip:AddDoubleLine("Actual Profit:", FormatSignedMoney(netValEntry - rawEntry.cost),
                                 1.0, 0.82, 0.0, 1, 1, 1)
                         end
                     end
@@ -5402,6 +5522,12 @@ local function RefreshDEHistoryUI()
                     GameTooltip:Hide()
                 end
             end)
+            row:SetScript("OnMouseUp", function(self, button)
+                if button == "LeftButton" and self.entry and self.entry.isGrouped and (self.entry.count or 1) > 1 and self.entry.key then
+                    deExpandedGroups[self.entry.key] = not (deExpandedGroups[self.entry.key] == true)
+                    RefreshDEHistoryUI()
+                end
+            end)
 
             deLogRowPool[i] = row
         end
@@ -5410,17 +5536,43 @@ local function RefreshDEHistoryUI()
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", logChild, "TOPLEFT", 0, -(i - 1) * logRowH)
         row:SetPoint("TOPRIGHT", logChild, "TOPRIGHT", 0, -(i - 1) * logRowH)
+        row.icon:ClearAllPoints()
+        if entry.isChild then
+            row.icon:SetPoint("LEFT", row, "LEFT", 20, 0)
+            if row.bg then
+                SafeSetColorTexture(row.bg, 0.05, 0.07, 0.12, 0.55)
+            end
+        else
+            row.icon:SetPoint("LEFT", row, "LEFT", 4, 0)
+            if row.bg then
+                if i % 2 == 0 then
+                    SafeSetColorTexture(row.bg, 0.12, 0.14, 0.19, 0.45)
+                else
+                    SafeSetColorTexture(row.bg, 0.08, 0.09, 0.13, 0.25)
+                end
+            end
+        end
         row.icon:SetTexture(entry.icon or FALLBACK_ICON)
-        row.itemText:SetTextColor(0.20, 1.00, 0.20)
         if entry.isGrouped then
-            row.itemText:SetText(string.format("%s |cffffd100(x%d)|r", entry.name or "Item", entry.count or 1))
+            row.itemText:SetTextColor(0.20, 1.00, 0.20)
+            local prefix = ""
+            if (entry.count or 1) > 1 then
+                prefix = entry.isExpanded and "|cffffd100[-]|r " or "|cffffd100[+]|r "
+            end
+            row.itemText:SetText(string.format("%s%s |cffffd100(x%d)|r", prefix, entry.name or "Item", entry.count or 1))
             row.matsText:SetText("|cff88ccff" .. FormatLogMatsSummary(entry.mats, false) .. "|r")
             row.valText:SetText(FormatMoney(entry.totalNet or 0))
         else
-            local ilvlTag = (entry.ilvl and entry.ilvl > 0) and string.format(" (%d)", entry.ilvl) or ""
-            row.itemText:SetText((entry.name or "Item") .. ilvlTag)
-            row.matsText:SetText("|cff88ccff" .. FormatLogMatsSummary(entry.mats, IsLogEntryPending(entry)) .. "|r")
-            row.valText:SetText(FormatMoney(GetLogEntryNetValue(entry)))
+            local rawEntry = entry.raw or entry
+            if entry.isChild then
+                row.itemText:SetTextColor(0.75, 0.92, 0.75)
+            else
+                row.itemText:SetTextColor(0.20, 1.00, 0.20)
+            end
+            local ilvlTag = (rawEntry.ilvl and rawEntry.ilvl > 0) and string.format(" (%d)", rawEntry.ilvl) or ""
+            row.itemText:SetText((rawEntry.name or "Item") .. ilvlTag)
+            row.matsText:SetText("|cff88ccff" .. FormatLogMatsSummary(rawEntry.mats, IsLogEntryPending(rawEntry)) .. "|r")
+            row.valText:SetText(FormatMoney(GetLogEntryNetValue(rawEntry)))
         end
         row:Show()
     end
@@ -6229,7 +6381,7 @@ local function CreateDEQueueFrame()
     if type(NS.AttachTooltip) == "function" then
         NS.AttachTooltip(histGroupBtn, "Toggle Log / Grouped View", {
             "View: Log — Lists every individual disenchant event (newest first).",
-            "View: Grouped — Merges identical item names together to show total DE count, combined materials, total/avg value, and observed yield per DE on hover."
+            "View: Grouped — Merges items with the same base itemID (combining random suffixes like 'of the Bear' / 'of Agility') to show total DE count, combined materials, total/avg value, and observed yield per DE on hover."
         })
     end
     deRefs.histGroupBtn = histGroupBtn
@@ -6246,7 +6398,40 @@ local function CreateDEQueueFrame()
     local logScrollChild = CreateFrame("Frame", nil, logScroll)
     logScrollChild:SetSize(DE_WIDTH - 54, 1)
     logScroll:SetScrollChild(logScrollChild)
+    deRefs.histLogScroll = logScroll
     deRefs.histLogScrollChild = logScrollChild
+    deRefs.histMatScroll = matScroll
+
+    local function SyncDEHistoryWidths(frameWidth)
+        local fw = frameWidth or (deFrame and deFrame:GetWidth()) or DE_WIDTH
+        local fallbackW = math.max(200, fw - 54)
+        local matW = frameWidth and fallbackW or ((deRefs.histMatScroll and deRefs.histMatScroll:GetWidth()) or 0)
+        if matW <= 1 then matW = fallbackW end
+        if deRefs.histMatScrollChild then
+            deRefs.histMatScrollChild:SetWidth(matW)
+        end
+        if deRefs.histMatScroll and type(deRefs.histMatScroll.UpdateScrollChildRect) == "function" then
+            deRefs.histMatScroll:UpdateScrollChildRect()
+        end
+
+        local logW = frameWidth and fallbackW or ((deRefs.histLogScroll and deRefs.histLogScroll:GetWidth()) or 0)
+        if logW <= 1 then logW = fallbackW end
+        if deRefs.histLogScrollChild then
+            deRefs.histLogScrollChild:SetWidth(logW)
+        end
+        if deRefs.histLogScroll and type(deRefs.histLogScroll.UpdateScrollChildRect) == "function" then
+            deRefs.histLogScroll:UpdateScrollChildRect()
+        end
+
+        local matsW = math.floor(math.max(134, math.min(logW - 260, logW * 0.40)))
+        deRefs.histLogMatsWidth = matsW
+        for _, row in ipairs(deLogRowPool) do
+            if row and row.matsText then
+                row.matsText:SetWidth(matsW)
+            end
+        end
+    end
+    deRefs.SyncHistoryWidths = SyncDEHistoryWidths
 
     local histLogEmpty = logBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     histLogEmpty:SetPoint("CENTER", logBox, "CENTER", -10, 0)
@@ -6255,6 +6440,7 @@ local function CreateDEQueueFrame()
 
     deFrame:SetScript("OnShow", function()
         RefreshLivePrices()
+        SyncDEHistoryWidths()
         SetDEActiveTab(deActiveTab)
         if deRefs.salvagerBadge and NS.FormatSalvagerBadgeText then
             deRefs.salvagerBadge:SetText(NS.FormatSalvagerBadgeText())
@@ -6303,11 +6489,8 @@ local function CreateDEQueueFrame()
             if deRefs.scrollFrame and type(deRefs.scrollFrame.UpdateScrollChildRect) == "function" then
                 deRefs.scrollFrame:UpdateScrollChildRect()
             end
-            if deRefs.histScrollChild then
-                deRefs.histScrollChild:SetWidth(math.max(200, w - 54))
-                if deRefs.histScrollChild:GetParent() and type(deRefs.histScrollChild:GetParent().UpdateScrollChildRect) == "function" then
-                    deRefs.histScrollChild:GetParent():UpdateScrollChildRect()
-                end
+            if deRefs.SyncHistoryWidths then
+                deRefs.SyncHistoryWidths(w)
             end
             local tw = math.floor((w - 36) / 3)
             if deRefs.tabQueueBtn then deRefs.tabQueueBtn:SetWidth(tw) end

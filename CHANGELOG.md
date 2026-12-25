@@ -3,7 +3,10 @@
 ## v1.8.1 (2026)
 - **NEW — `View: Log / Grouped` Toggle in `DE Queue` (`Session` / `Lifetime`):**
   - Added a **`View: Log` ↔ `View: Grouped`** button on the `Disenchanted Items` header inside **`Session`** and **`Lifetime`** tabs (saved in `SalvageCalcDB.deGroupHistory`, default `Log`).
-  - **`Grouped`** merges identical item names (e.g., `Nightscape Pants (x8)` / `Runecloth Belt (x12)`) sorted by count, showing total materials yielded and total net value, with hover tooltips displaying **Times DE'd**, **Total / Avg Net Value**, **Avg Cost & Total / Avg Profit**, and **Observed Avg Yield / DE** per material.
+  - **`Grouped`** merges items sharing the same base **`itemID`** (combining random-enchant suffixes like `of the Bear` / `of Agility` under the base item name, e.g., `Ebonclaw Reaver (x21)` or `Nightscape Pants (x27)`), sorted by count, showing total materials yielded and total net value, with hover tooltips displaying **Times DE'd**, **Variants merged** (when >1 suffix), **Total / Avg Net Value**, **Avg Cost & Total / Avg Profit** (only against entries with tracked buy cost), and **Observed Avg Yield / DE** per material.
+  - **Expandable Rows (`[+]` / `[-]`):** Click any grouped row with `x2+` disenchants to expand/collapse every individual disenchant underneath (indented, showing its exact suffix, `ilvl`, yielded materials, and net value).
+- **FIX — Responsive Column Widths in `DE Queue` (`Session` / `Lifetime`):**
+  - Fixed a typo in `deFrame`'s resize callback (`histScrollChild` → `histMatScrollChild` & `histLogScrollChild`) so **`Materials Received`** and **`Disenchanted Items`** rows now stretch cleanly to the full window width when resized, and dynamically scaled the materials summary column width with the window width.
 
 ## v1.8.0 (2026)
 - **NEW — `Learned EV` (Per-Quality & Armor/Weapon Empirical Mode, `/sc learned`):**
