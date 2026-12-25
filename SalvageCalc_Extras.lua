@@ -1198,6 +1198,10 @@ local CL_HEIGHT = 400
 local clFrame = nil
 
 local WHATS_NEW_TEXT = table.concat({
+    "|cffffd100v1.8.0 — Learned / Empirical EV Mode|r",
+    "• |cff40ff40Use Learned EV (/sc learned):|r Optionally feed your own recorded disenchant yields straight back into EV predictions (Main table, tooltips, Radar, Craft Shuffle & Buy Queue) once a bracket reaches your minimum sample size (default |cffffffff25 DEs|r).",
+    "• Active Learned EV brackets show a cyan |cff55ccff*|r and list your observed yields per DE on hover. Enable anytime in |cffffffffAppearance|r (/sc options) or with |cffffffff/sc learned|r.",
+    "",
     "|cffffd100v1.7.2 — Lock All Prices & g/s/c Overrides|r",
     "• |cff40ff40Lock All Button:|r Added |cffffffffLock All|r next to |cffffffffReset All|r in Material Prices to snapshot all current live Auctionator prices into locked overrides — perfect before visiting the Neutral AH!",
     "• |cff40ff40Flexible Override Format:|r Override boxes now accept both decimal silver (|cffffffff149.23|r) and gold/silver/copper (|cffffffff1g 49s 23c|r).",

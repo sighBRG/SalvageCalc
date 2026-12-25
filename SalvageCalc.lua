@@ -9,7 +9,7 @@ BINDING_NAME_SALVAGECALC_TOGGLE_MAIN = "Toggle SalvageCalc"
 BINDING_NAME_SALVAGECALC_TOGGLE_BUYQUEUE = "Toggle Buy Queue"
 BINDING_NAME_SALVAGECALC_TOGGLE_DASHBOARD = "Toggle Dashboard"
 
-local ADDON_VERSION = "1.7.2"
+local ADDON_VERSION = "1.8.0"
 local SESSION_TARGET = 200
 local AH_CUT_MULTIPLIER = 0.95
 local DEFAULT_SALVAGER_BONUS = 0.5
@@ -42,7 +42,9 @@ local DEFAULTS = {
     showMinimapButton = true,
     minimapAngle = 220,
     buyIncludeWeapons = false,
-    conservativeMode = false
+    conservativeMode = false,
+    useLearnedEV = false,
+    learnedEVMinSamples = 25
 }
 
 local db
@@ -687,6 +689,12 @@ local function InitDB()
     if type(db.conservativeMode) ~= "boolean" then
         db.conservativeMode = DEFAULTS.conservativeMode
     end
+    if type(db.useLearnedEV) ~= "boolean" then
+        db.useLearnedEV = DEFAULTS.useLearnedEV
+    end
+    if type(db.learnedEVMinSamples) ~= "number" or db.learnedEVMinSamples < 5 or db.learnedEVMinSamples > 500 then
+        db.learnedEVMinSamples = DEFAULTS.learnedEVMinSamples
+    end
     if type(db.deNonDisenchantable) ~= "table" then
         db.deNonDisenchantable = {}
     end
@@ -865,6 +873,50 @@ local function GetBracketForItemLevel(ilvl, includeLow)
     return nil
 end
 
+local function GetLearnedBracketEV(bracket)
+    if not db or not bracket or type(db.dailyStats) ~= "table" then
+        return nil, 0, nil
+    end
+    local label = string.format("%d-%d", bracket.minIlvl, bracket.maxIlvl)
+    local totalQty = 0
+    local matTotals = {}
+    for _, day in pairs(db.dailyStats) do
+        if type(day) == "table" and type(day.brackets) == "table" then
+            local b = day.brackets[label]
+            if type(b) == "table" and type(b.qty) == "number" and b.qty > 0 then
+                totalQty = totalQty + b.qty
+                if type(b.mats) == "table" then
+                    for mID, mQty in pairs(b.mats) do
+                        if type(mQty) == "number" and mQty > 0 then
+                            matTotals[mID] = (matTotals[mID] or 0) + mQty
+                        end
+                    end
+                end
+            end
+        end
+    end
+    local minSamples = (type(db.learnedEVMinSamples) == "number" and db.learnedEVMinSamples) or 25
+    if totalQty < minSamples then
+        return nil, totalQty, nil
+    end
+    local gross = 0
+    local avgs = {}
+    local anyPrice = false
+    for mID, mQty in pairs(matTotals) do
+        local avg = mQty / totalQty
+        local price = GetEffectivePrice(mID)
+        avgs[mID] = { avg = avg, total = mQty, price = price }
+        if price and price > 0 then
+            gross = gross + avg * price
+            anyPrice = true
+        end
+    end
+    if not anyPrice or gross <= 0 then
+        return nil, totalQty, avgs
+    end
+    return gross, totalQty, avgs
+end
+
 local function CalculateBracketValues(bracket, overrideBonus, isWeapon)
     local bonus = (type(overrideBonus) == "number") and overrideBonus or GetActiveSalvagerBonus()
     local priceDust, srcDust = GetEffectivePrice(bracket.dustID)
@@ -888,8 +940,11 @@ local function CalculateBracketValues(bracket, overrideBonus, isWeapon)
     local effEss = bracket.avgEss + bonus
 
     local conservative = (db and db.conservativeMode) == true
+    local useLearned = (not conservative) and (db and db.useLearnedEV == true)
+    local isLearnedEV, learnedSamples, learnedMatAvgs = false, 0, nil
     local dustContrib, essContrib, shardContrib
     local hasAnyPrice
+    local expectedGross
     if conservative then
         local dustVal = effDust * priceDust
         local essVal = effEss * priceEss
@@ -912,14 +967,25 @@ local function CalculateBracketValues(bracket, overrideBonus, isWeapon)
             shardContrib = 0
             hasAnyPrice = (priceEss > 0)
         end
+        expectedGross = dustContrib + essContrib + shardContrib
     else
         dustContrib = dustChance * effDust * priceDust
         essContrib = essChance * effEss * priceEss
         shardContrib = shardChance * 1.0 * priceShard
         hasAnyPrice = (priceDust > 0) or (priceEss > 0) or (hasShard and priceShard > 0)
+        expectedGross = dustContrib + essContrib + shardContrib
+        if useLearned then
+            local lGross, lCount, lAvgs = GetLearnedBracketEV(bracket)
+            learnedSamples = lCount or 0
+            if lGross and lGross > 0 then
+                expectedGross = lGross
+                hasAnyPrice = true
+                isLearnedEV = true
+                learnedMatAvgs = lAvgs
+            end
+        end
     end
 
-    local expectedGross = dustContrib + essContrib + shardContrib
     local breakEven = math.floor(expectedGross * AH_CUT_MULTIPLIER + 0.5)
     local targetProfitCopper = GetTargetProfitCopper()
     local maxBuyout = math.max(0, breakEven - targetProfitCopper)
@@ -944,7 +1010,10 @@ local function CalculateBracketValues(bracket, overrideBonus, isWeapon)
         shardContrib = shardContrib,
         hasAnyPrice = hasAnyPrice,
         salvagerBonus = bonus,
-        conservativeMode = conservative
+        conservativeMode = conservative,
+        isLearnedEV = isLearnedEV,
+        learnedSamples = learnedSamples,
+        learnedMatAvgs = learnedMatAvgs
     }
 end
 
@@ -2729,7 +2798,8 @@ local function UpdateBracketTableUI()
             row.values = values
             row.weaponValues = wepValues
             local isOutlier = type(NS.GetBracketOutlierWarning) == "function" and NS.GetBracketOutlierWarning(bracket, false)
-            row.ilvlText:SetText(string.format("%d-%d%s", bracket.minIlvl, bracket.maxIlvl, isOutlier and " |cffffaa00!|r" or ""))
+            local learnedTag = values.isLearnedEV and " |cff55ccff*|r" or ""
+            row.ilvlText:SetText(string.format("%d-%d%s%s", bracket.minIlvl, bracket.maxIlvl, learnedTag, isOutlier and " |cffffaa00!|r" or ""))
             row.reqText:SetText(string.format("%d-%d", bracket.minReq, bracket.maxReq))
 
             if values.hasAnyPrice then
@@ -3053,6 +3123,19 @@ local function ShowBracketRowTooltip(row)
     elseif bracket.risk == "Medium" then
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("Medium Variance: Moderate Essence/Shard value share.", 1.0, 0.82, 0.0, true)
+    end
+    if v.isLearnedEV and v.learnedMatAvgs then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(string.format("|cff55ccffLearned EV Active (%d recorded DEs):|r", v.learnedSamples or 0), 0.35, 0.85, 1.0)
+        for mID, info in pairs(v.learnedMatAvgs) do
+            if info and info.avg and info.avg > 0 then
+                GameTooltip:AddDoubleLine(
+                    string.format("  %s (%.2fx/DE):", SafeGetItemName(mID), info.avg),
+                    FormatMoney(math.floor((info.avg * (info.price or 0)) + 0.5)),
+                    0.75, 0.90, 1.0, 1, 1, 1
+                )
+            end
+        end
     end
     if type(NS.GetBracketOutlierWarning) == "function" then
         local isOut, outMsg = NS.GetBracketOutlierWarning(bracket, false)
@@ -6622,6 +6705,20 @@ local function HandleSlashCommand(msg)
         end
         PrintMsg("Craft Shuffle TradeSkill overlay: " ..
             (db.enableCraftShuffle and "|cff40ff40ON|r" or "|cffff6666OFF|r"))
+    elseif cmd == "learned" or cmd == "empirical" then
+        db.useLearnedEV = not (db.useLearnedEV == true)
+        RefreshAllUI()
+        if type(NS.OnTargetProfitChanged) == "function" then
+            NS.OnTargetProfitChanged()
+        end
+        if type(NS.RefreshOptionsUI) == "function" then
+            NS.RefreshOptionsUI()
+        end
+        if db.useLearnedEV then
+            PrintMsg(string.format("Learned EV Mode: |cff55ccffON|r (uses your personal DE yields for brackets with >= %d DEs).", db.learnedEVMinSamples or 25))
+        else
+            PrintMsg("Learned EV Mode: |cffffd100OFF|r (using standard community EV tables).")
+        end
     elseif cmd == "safe" or cmd == "conservative" then
         db.conservativeMode = not (db.conservativeMode == true)
         RefreshAllUI()
@@ -6660,7 +6757,7 @@ local function HandleSlashCommand(msg)
         PrintMsg("Window and minimap button positions reset.")
     else
         PrintMsg(
-            "Commands: /salvage (or /sc) — toggle window | buy | de | dash | radar | shuffle | blacklist | news | options | safe | minimap | tooltips | tooltip | scan | searchall | refresh | profit <silver> | scale <75-200%> | opacity <30-100%> | toggle | resetpos")
+            "Commands: /salvage (or /sc) — toggle window | buy | de | dash | radar | shuffle | blacklist | news | options | learned | safe | minimap | tooltips | tooltip | scan | searchall | refresh | profit <silver> | scale <75-200%> | opacity <30-100%> | toggle | resetpos")
     end
 end
 

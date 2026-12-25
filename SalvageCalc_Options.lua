@@ -3,7 +3,7 @@ ADDON_NAME = ADDON_NAME or "SalvageCalc"
 NS = NS or {}
 
 local OPT_WIDTH = 420
-local OPT_HEIGHT = 516
+local OPT_HEIGHT = 544
 
 local THEME_PRESETS = {
     { id = "arcane",    name = "Arcane Blue",    bgR = 0.06, bgG = 0.07, bgB = 0.10, borderR = 0.30, borderG = 0.36, borderB = 0.48 },
@@ -81,6 +81,12 @@ local function RefreshOptionsUI()
         else
             optRefs.shuffleThemeCheck:Enable()
         end
+    end
+    if optRefs.learnedEVCheck then
+        optRefs.learnedEVCheck:SetChecked(db.useLearnedEV == true)
+    end
+    if optRefs.learnedMinBox and not optRefs.learnedMinBox:HasFocus() then
+        optRefs.learnedMinBox:SetText(tostring(math.floor((db.learnedEVMinSamples or 25) + 0.5)))
     end
 end
 
@@ -385,6 +391,67 @@ local function CreateOptionsFrame()
     shuffleThemeLabel:SetPoint("LEFT", shuffleThemeCheck, "RIGHT", 2, 0)
     shuffleThemeLabel:SetText("Use Theme")
 
+    -- Learned / Empirical EV toggle (uses personal recorded DE drop rates once sample threshold is met)
+    local learnedEVCheck = CreateFrame("CheckButton", nil, optFrame, "UICheckButtonTemplate")
+    learnedEVCheck:SetSize(22, 22)
+    learnedEVCheck:SetPoint("TOPLEFT", optFrame, "TOPLEFT", 14, -434)
+    learnedEVCheck:SetScript("OnClick", function(self)
+        local db = GetAppearance()
+        db.useLearnedEV = self:GetChecked() and true or false
+        if NS.RefreshMainUI then NS.RefreshMainUI() end
+        if type(NS.OnTargetProfitChanged) == "function" then NS.OnTargetProfitChanged() end
+        if db.useLearnedEV then
+            NS.PrintMsg(string.format("Learned EV Mode: |cff55ccffON|r (brackets with >= %d recorded DEs).", db.learnedEVMinSamples or 25))
+        else
+            NS.PrintMsg("Learned EV Mode: |cffffd100OFF|r (using standard community EV tables).")
+        end
+    end)
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(learnedEVCheck, "Use Learned EV (/sc learned)", {
+            "Off (default): Uses the standard community EV drop-rate tables.",
+            "On: Uses your own recorded disenchant yields for any ilvl bracket that has reached the minimum sample size (falls back to community EV below that).",
+            "Active Learned EV brackets show a cyan * in the main table. Safe Mode always takes priority if enabled."
+        }, "ANCHOR_RIGHT")
+    end
+    optRefs.learnedEVCheck = learnedEVCheck
+
+    local learnedEVLabel = optFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    learnedEVLabel:SetPoint("LEFT", learnedEVCheck, "RIGHT", 4, 0)
+    learnedEVLabel:SetText("Use Learned EV (Own DE Data)")
+
+    local learnedMinLbl = optFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    learnedMinLbl:SetPoint("LEFT", learnedEVLabel, "RIGHT", 12, 0)
+    learnedMinLbl:SetText("Min DEs:")
+
+    local learnedMinBox = CreateFrame("EditBox", nil, optFrame, "InputBoxTemplate")
+    learnedMinBox:SetSize(44, 18)
+    learnedMinBox:SetPoint("LEFT", learnedMinLbl, "RIGHT", 6, 0)
+    learnedMinBox:SetAutoFocus(false)
+    learnedMinBox:SetNumeric(true)
+    learnedMinBox:SetMaxLetters(4)
+    learnedMinBox:SetJustifyH("CENTER")
+    local function CommitMinSamples(box)
+        local db = GetAppearance()
+        local val = math.max(5, math.min(500, math.floor((tonumber(box:GetText()) or 25) + 0.5)))
+        db.learnedEVMinSamples = val
+        box:SetText(tostring(val))
+        if NS.RefreshMainUI then NS.RefreshMainUI() end
+        if type(NS.OnTargetProfitChanged) == "function" then NS.OnTargetProfitChanged() end
+    end
+    learnedMinBox:SetScript("OnEnterPressed", function(self) CommitMinSamples(self); self:ClearFocus() end)
+    learnedMinBox:SetScript("OnEditFocusLost", CommitMinSamples)
+    learnedMinBox:SetScript("OnEscapePressed", function(self)
+        local db = GetAppearance()
+        self:SetText(tostring(math.floor((db.learnedEVMinSamples or 25) + 0.5)))
+        self:ClearFocus()
+    end)
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(learnedMinBox, "Learned EV Min Sample Size", {
+            "Minimum number of recorded disenchants in a bracket before your personal yields replace community EV (5–500, default 25)."
+        }, "ANCHOR_RIGHT")
+    end
+    optRefs.learnedMinBox = learnedMinBox
+
     -- Reset to Default button
     local resetBtn = CreateFrame("Button", nil, optFrame, "UIPanelButtonTemplate")
     resetBtn:SetSize(114, 24)
@@ -454,7 +521,7 @@ local function CreateOptionsFrame()
     local OPT_WIDTH_SAFE = optFrame:GetWidth()
     if OPT_WIDTH_SAFE and OPT_WIDTH_SAFE < 420 then optFrame:SetWidth(420) end
     if type(NS.MakeWindowResizable) == "function" then
-        NS.MakeWindowResizable(optFrame, "options", 420, 496, 720, 640, nil)
+        NS.MakeWindowResizable(optFrame, "options", 420, 524, 720, 660, nil)
     end
     return optFrame
 end
