@@ -1198,6 +1198,11 @@ local CL_HEIGHT = 400
 local clFrame = nil
 
 local WHATS_NEW_TEXT = table.concat({
+    "|cffffd100v1.8.2 — Accurate Bracket Attribution & Reset Sync|r",
+    "• |cff40ff40FIX — Bag-Diff Gear Detection:|r Now matches destroyed items by total |cffffffffitemID|r count delta + target spell name + Weapon/Armor quality (immune to bag sorting/swapping), fixing wrong brackets and missed buy-cost matching in Dashboard!",
+    "• |cff40ff40FIX — Profit by Bracket:|r Loot is now buffered until the exact disenchanted item is resolved from bags instead of guessing the top item in DE Queue, keeping loot, spent cost, and Learned EV in the exact right bracket.",
+    "• |cff40ff40FIX — Reset Sync:|r Resetting Session/Lifetime in either |cffffffffDashboard|r or |cffffffffDE Queue|r now also resets |cffffffffBuy Queue|r session counters (and clears pending buy costs on Shift+Reset Lifetime).",
+    "",
     "|cffffd100v1.8.1 — Grouped DE History View|r",
     "• |cff40ff40View: Log / Grouped:|r Toggle inside |cffffffffDE Queue -> Session / Lifetime|r to merge identical base items by |cffffffffitemID|r (including random suffixes like |cffffffffof the Bear|r / |cffffffffof Agility|r). Click any grouped |cffffd100[+]|r row to expand/collapse every individual disenchant and its exact materials!",
     "",

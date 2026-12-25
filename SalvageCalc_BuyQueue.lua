@@ -2611,3 +2611,19 @@ NS.OnBlacklistChanged = function()
         RebuildQueueFromScannedDeals()
     end
 end
+
+NS.OnDEHistoryReset = function(isLifetime)
+    sessionBoughtCount = 0
+    sessionSpentCopper = 0
+    sessionEstProfitCopper = 0
+    if isLifetime then
+        boughtKeys = {}
+    end
+    UpdateBuyControlsUI()
+    UpdateWatchButtonUI()
+    UpdateBuyActionButton()
+    UpdateBuyStatusText()
+    if buyFrame and buyFrame:IsShown() and RefreshBuyQueueUI then
+        RefreshBuyQueueUI()
+    end
+end

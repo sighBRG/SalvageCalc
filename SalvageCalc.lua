@@ -9,7 +9,7 @@ BINDING_NAME_SALVAGECALC_TOGGLE_MAIN = "Toggle SalvageCalc"
 BINDING_NAME_SALVAGECALC_TOGGLE_BUYQUEUE = "Toggle Buy Queue"
 BINDING_NAME_SALVAGECALC_TOGGLE_DASHBOARD = "Toggle Dashboard"
 
-local ADDON_VERSION = "1.8.1"
+local ADDON_VERSION = "1.8.2"
 local SESSION_TARGET = 200
 local AH_CUT_MULTIPLIER = 0.95
 local DEFAULT_SALVAGER_BONUS = 0.5
@@ -4169,19 +4169,22 @@ local function SnapshotBagGearSlots()
     for _, bag in ipairs(GetCarriedBagIndices()) do
         local numSlots = SafeGetContainerNumSlots(bag)
         for slot = 1, numSlots do
-            local itemLink, _, itemID, quality = SafeGetContainerItem(bag, slot)
+            local itemLink, stackCount, itemID, quality = SafeGetContainerItem(bag, slot)
             if itemLink or itemID then
                 local resolvedID = itemID
                 if not resolvedID and type(itemLink) == "string" then
                     resolvedID = tonumber(itemLink:match("item:(%d+)"))
                 end
                 local key = bag .. ":" .. slot
-                local name, _, q, baseIlvl, _, _, _, _, _, icon = SafeGetItemInfo(itemLink or resolvedID)
+                local _, _, _, _, _, instantClassID = SafeGetItemInfoInstant(itemLink or resolvedID)
+                local name, _, q, baseIlvl, _, _, _, _, _, icon, _, fullClassID = SafeGetItemInfo(itemLink or resolvedID)
                 local effIlvl = SafeGetDetailedItemLevel(itemLink or resolvedID, baseIlvl) or 0
                 slots[key] = {
                     bag = bag,
                     slot = slot,
                     itemID = resolvedID,
+                    count = stackCount or 1,
+                    classID = instantClassID or fullClassID,
                     link = itemLink or (resolvedID and ("item:" .. tostring(resolvedID)) or nil),
                     name = name or ("Item #" .. tostring(resolvedID or "?")),
                     icon = icon or SafeGetItemIcon(resolvedID),
@@ -4385,6 +4388,19 @@ deTrack.HasRecordedMats = function(active)
     return false
 end
 
+deTrack.FlushPendingLoot = function(active, fallbackLabel)
+    if not active or type(active.pendingLoot) ~= "table" or #active.pendingLoot == 0 then
+        return
+    end
+    local label = active.bracketLabel or fallbackLabel or "Other"
+    if NS.Analytics and NS.Analytics.RecordDELoot then
+        for _, m in ipairs(active.pendingLoot) do
+            NS.Analytics.RecordDELoot(label, m.id, m.qty)
+        end
+    end
+    active.pendingLoot = {}
+end
+
 deTrack.ScheduleCheck = function(castID, delaySec, tryClose)
     if not (C_Timer and type(C_Timer.After) == "function") then
         return
@@ -4398,6 +4414,7 @@ deTrack.ScheduleCheck = function(castID, delaySec, tryClose)
             if not deTrack.active.lootWindowOpen and deTrack.HasRecordedMats(deTrack.active) then
                 local now = (type(GetTime) == "function") and GetTime() or 0
                 if (now - (deTrack.active.lastLootTime or 0)) >= 0.70 then
+                    deTrack.FlushPendingLoot(deTrack.active, "Other")
                     deTrack.active = nil
                     if RefreshActiveDETab then
                         RefreshActiveDETab()
@@ -4417,6 +4434,7 @@ deTrack.Reconcile = function()
     local now = (type(GetTime) == "function") and GetTime() or 0
     local maxWindow = active.lootWindowOpen and 30.0 or 12.0
     if (now - active.startTime) > maxWindow then
+        deTrack.FlushPendingLoot(active, "Other")
         deTrack.active = nil
         if RefreshActiveDETab then
             RefreshActiveDETab()
@@ -4426,12 +4444,38 @@ deTrack.Reconcile = function()
 
     if not active.gearResolved and active.preGearSnapshot then
         local nowGear = SnapshotBagGearSlots()
-        local destroyedItem = nil
-        for key, oldSlot in pairs(active.preGearSnapshot) do
-            local cur = nowGear[key]
-            if (not cur or cur.itemID ~= oldSlot.itemID) and not MATERIAL_BY_ID[oldSlot.itemID] then
-                destroyedItem = oldSlot
-                break
+        -- Compare total carried itemID counts (immune to bag sorting / slot swaps!)
+        local oldCounts, newCounts = {}, {}
+        for _, s in pairs(active.preGearSnapshot) do
+            if s.itemID and not MATERIAL_BY_ID[s.itemID] then
+                oldCounts[s.itemID] = (oldCounts[s.itemID] or 0) + (s.count or 1)
+            end
+        end
+        for _, s in pairs(nowGear) do
+            if s.itemID and not MATERIAL_BY_ID[s.itemID] then
+                newCounts[s.itemID] = (newCounts[s.itemID] or 0) + (s.count or 1)
+            end
+        end
+        local pendingMap = (db and db.buyHistory and db.buyHistory.pending) or {}
+        local destroyedItem, bestScore = nil, -1
+        for _, oldSlot in pairs(active.preGearSnapshot) do
+            local id = oldSlot.itemID
+            if id and not MATERIAL_BY_ID[id] and (newCounts[id] or 0) < (oldCounts[id] or 0) then
+                local isGear = (oldSlot.classID == 2 or oldSlot.classID == 4)
+                local isDEQuality = (oldSlot.quality == 2 or oldSlot.quality == 3 or oldSlot.quality == 4)
+                local matchesTarget = (active.targetHint and active.targetHint ~= "" and oldSlot.name == active.targetHint)
+                local hasPending = (type(pendingMap[id]) == "table" and #pendingMap[id] > 0)
+                if isGear or isDEQuality or matchesTarget then
+                    local score = 0
+                    if matchesTarget then score = score + 100 end
+                    if isGear then score = score + 40 end
+                    if isDEQuality then score = score + 20 end
+                    if hasPending then score = score + 10 end
+                    if score > bestScore then
+                        bestScore = score
+                        destroyedItem = oldSlot
+                    end
+                end
             end
         end
         if destroyedItem then
@@ -4453,6 +4497,7 @@ deTrack.Reconcile = function()
                 local brLabel = NS.Analytics.RecordDEGear(active, destroyedItem)
                 active.bracketLabel = brLabel
             end
+            deTrack.FlushPendingLoot(active, active.bracketLabel or "Other")
 
             if not active.costMatched and destroyedItem.itemID then
                 active.costMatched = true
@@ -4510,8 +4555,13 @@ deTrack.Reconcile = function()
             if db and db.deHistory and db.deHistory.mats then
                 db.deHistory.mats[itemID] = (db.deHistory.mats[itemID] or 0) + newlyGained
             end
-            if NS.Analytics and NS.Analytics.RecordDELoot then
-                NS.Analytics.RecordDELoot(active.bracketLabel, itemID, newlyGained)
+            if active.gearResolved and NS.Analytics and NS.Analytics.RecordDELoot then
+                NS.Analytics.RecordDELoot(active.bracketLabel or "Other", itemID, newlyGained)
+            else
+                if type(active.pendingLoot) ~= "table" then
+                    active.pendingLoot = {}
+                end
+                tinsert(active.pendingLoot, { id = itemID, qty = newlyGained })
             end
             deTrack.lastRecordTime = now
             local expectedPost = (active.preMatSnapshot[itemID] or 0) + totalGained
@@ -4575,6 +4625,7 @@ deTrack.StagePreCast = function(targetName)
     if deTrack.active then
         deTrack.Reconcile()
         if deTrack.active and deTrack.HasRecordedMats(deTrack.active) and not deTrack.active.lootWindowOpen then
+            deTrack.FlushPendingLoot(deTrack.active, "Other")
             deTrack.active = nil
         end
     end
@@ -6287,44 +6338,14 @@ local function CreateDEQueueFrame()
     histResetBtn:SetScript("OnClick", function()
         if deActiveTab == "lifetime" then
             if type(IsShiftKeyDown) == "function" and IsShiftKeyDown() then
-                db.deHistory = {
-                    totalCount = 0,
-                    totalSpent = 0,
-                    mats = {},
-                    log = {}
-                }
-                db.dailyStats = {}
-                if NS.Analytics and NS.Analytics.ResetSession then
-                    NS.Analytics.ResetSession()
-                end
-
-                if deTrack.active then
-                    deTrack.active.lifetimeEntry = nil
-                end
-                RefreshDEHistoryUI()
-                if type(NS.RefreshDashboardUI) == "function" then
-                    NS.RefreshDashboardUI()
-                end
-                PrintMsg("Lifetime disenchant history cleared.")
+                NS.ResetDEHistory(true)
+                PrintMsg("Lifetime disenchant history & pending buy costs cleared.")
             else
                 PrintMsg("Hold Shift and click Reset to clear Lifetime disenchant history.")
             end
         else
-            deSessionCount = 0
-            deSessionSpent = 0
-            deSessionLootCounts = {}
-            deSessionLog = {}
-            if NS.Analytics and NS.Analytics.ResetSession then
-                NS.Analytics.ResetSession()
-            end
-            if deTrack.active then
-                deTrack.active.sessionEntry = nil
-            end
-            RefreshDEHistoryUI()
-            if type(NS.RefreshDashboardUI) == "function" then
-                NS.RefreshDashboardUI()
-            end
-            PrintMsg("Session disenchant history cleared.")
+            NS.ResetDEHistory(false)
+            PrintMsg("Session disenchant history & Buy Queue counters cleared.")
         end
     end)
     deRefs.histResetBtn = histResetBtn
@@ -7454,6 +7475,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             end
             if deTrack.active then
                 deTrack.Reconcile()
+                deTrack.FlushPendingLoot(deTrack.active, "Other")
                 deTrack.active = nil
             end
 
@@ -7515,13 +7537,6 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             end
 
             local now = (type(GetTime) == "function") and GetTime() or 0
-            local initBracket = nil
-            if NS.Analytics and NS.Analytics.ResolveBracketLabel and fallbackTop then
-                initBracket = NS.Analytics.ResolveBracketLabel(fallbackTop.ilvl, fallbackTop.link or fallbackTop.itemID)
-                if initBracket then
-                    NS.Analytics.lastDEBracket = { label = initBracket, ts = now }
-                end
-            end
             deTrack.seq = deTrack.seq + 1
             local castID = deTrack.seq
             deTrack.active = {
@@ -7529,7 +7544,9 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
                 startTime = now,
                 lastLootTime = 0,
                 lootWindowOpen = false,
-                bracketLabel = initBracket,
+                bracketLabel = nil,
+                targetHint = targetHint,
+                pendingLoot = {},
                 preMatSnapshot = preMats,
                 preGearSnapshot = preGear,
                 gearResolved = false,
@@ -7961,17 +7978,24 @@ NS.ResetDEHistory = function(isLifetime)
         db.hourlyStats = {}
         db.learnedStats = {}
         db.salesStats = { soldCount = 0, soldGold = 0, seenInvoices = {} }
+        if db.buyHistory then
+            db.buyHistory.pending = {}
+        end
         if deTrack.active then deTrack.active.lifetimeEntry = nil end
     end
     deSessionCount = 0
     deSessionSpent = 0
     deSessionLootCounts = {}
     deSessionLog = {}
+    deExpandedGroups = {}
     if NS.Analytics and NS.Analytics.ResetSession then
         NS.Analytics.ResetSession()
     end
     if deTrack.active then deTrack.active.sessionEntry = nil end
     RefreshDEHistoryUI()
+    if type(NS.OnDEHistoryReset) == "function" then
+        NS.OnDEHistoryReset(isLifetime)
+    end
     if type(NS.RefreshDashboardUI) == "function" then
         NS.RefreshDashboardUI()
     end
@@ -8119,7 +8143,7 @@ NS.Analytics = {
     end,
     RecordDELoot = function(label, itemID, qty)
         if not itemID or not qty or qty <= 0 then return end
-        if (not label or label == "Other") and NS.Analytics.lastDEBracket then
+        if not label and NS.Analytics.lastDEBracket then
             local now = (type(GetTime) == "function") and GetTime() or 0
             if (now - (NS.Analytics.lastDEBracket.ts or 0)) <= 3.0 then
                 label = NS.Analytics.lastDEBracket.label

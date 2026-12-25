@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.8.2 (2026)
+- **FIX — Destroyed Item Detection (`Bag Sort` / `Slot Swap` Proof) & Missed Buy Costs:**
+  - Replaced naive `bag:slot` diffing in `deTrack.Reconcile()` with **total `itemID` count diffing** across carried bags (`newCount < oldCount`), so moving, swapping, or auto-sorting items in bags can never be misidentified as the disenchanted item.
+  - Added priority scoring preferring `UNIT_SPELLCAST_SENT`'s exact **`targetHint`** name, Weapon/Armor (`classID == 2/4`), DE-able quality (`2–4`), and items with queued **`buyHistory.pending`** costs — fixing wrong `ilvl` brackets AND missing `Spent` totals in `Dashboard` (`e.g., 1g 43s` instead of `7g 19s`).
+- **FIX — `Profit by Bracket` Loot Attribution Race Condition:**
+  - Stopped guessing `active.bracketLabel` / `NS.Analytics.lastDEBracket` from the top item in `DE Queue` when `UNIT_SPELLCAST_SUCCEEDED` fires.
+  - Buffered any early loot events (`CHAT_MSG_LOOT` / `LOOT_SLOT_CLEARED`) inside `active.pendingLoot` until bag delta resolves the exact destroyed item, then flushed them into `RecordDELoot` under the verified item's bracket so loot, spent cost, and `Learned EV` always land in the same bracket.
+  - Prevented unresolved `"Other"` loot on timeout from falling back into the previous DE's bracket.
+- **FIX — Reset Sync Across `Dashboard`, `DE Queue` & `Buy Queue`:**
+  - Added `NS.OnDEHistoryReset(isLifetime)` so resetting Session or Lifetime clears **`Buy Queue`** session counters (`sessionBoughtCount`, `sessionSpentCopper`, `sessionEstProfitCopper`) and updates the `Cap:` counter immediately.
+  - **Shift+Reset (Lifetime)** now also clears `db.buyHistory.pending` and `Buy Queue`'s `boughtKeys` so stale pre-reset purchase prices (e.g., an old `80s` entry popped FIFO ahead of a new `3g` buy) can't corrupt cost tracking.
+  - Unified **`DE Queue`'s `Reset`** button to call `NS.ResetDEHistory(...)` instead of duplicating partial reset logic.
+
 ## v1.8.1 (2026)
 - **NEW — `View: Log / Grouped` Toggle in `DE Queue` (`Session` / `Lifetime`):**
   - Added a **`View: Log` ↔ `View: Grouped`** button on the `Disenchanted Items` header inside **`Session`** and **`Lifetime`** tabs (saved in `SalvageCalcDB.deGroupHistory`, default `Log`).
