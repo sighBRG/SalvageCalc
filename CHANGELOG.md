@@ -1,10 +1,12 @@
 # Changelog
 
 ## v1.8.0 (2026)
-- **NEW — `Learned EV` (Empirical Drop-Rate Mode, `/sc learned`):**
+- **NEW — `Learned EV` (Per-Quality & Armor/Weapon Empirical Mode, `/sc learned`):**
+  - Added a dedicated **`SalvageCalcDB.learnedStats`** tracker keyed separately by **`quality : armor/weapon : ilvl bracket`** (e.g., `2:armor:46-50`, `2:weapon:46-50`, `3:armor:56-60`) so Armor yields (Dust-heavy) and Weapon yields (Essence-heavy) **never contaminate each other**.
   - Added an optional **`Use Learned EV (Own DE Data)`** toggle with configurable **`Min DEs`** threshold (`5–500`, default **`25`**) inside **`Appearance`** (`/sc options`) and **`/sc learned`** (off by default).
-  - When enabled, any `ilvl` bracket with at least `Min DEs` recorded disenchants automatically uses **your own observed average material yields** (valued at live Auctionator / Override prices) across the **Main table**, **tooltips**, **`Bracket Radar`**, **`Craft Shuffle`**, and **`Buy Queue`**.
-  - Active Learned EV brackets display a cyan **`*`** next to `ilvl` with a full per-material yield breakdown on hover, and safely fall back to community EV below the threshold (while **`Safe Mode`** always takes priority when enabled).
+  - When enabled, any bucket with at least `Min DEs` recorded disenchants automatically uses **your own observed average material yields** (valued at live Auctionator / Override prices) across the **Main table**, **tooltips**, **`Bracket Radar`**, **`Craft Shuffle`**, and **`Buy Queue`**, displaying a cyan **`*`** with full per-material breakdown on hover (while **`Safe Mode`** always takes priority if enabled).
+- **Bug Fix — Weapon `evNet` Recording in Dashboard:**
+  - Fixed a parameter-order typo in `NS.Analytics.RecordDEGear` where `isWeapon` was passed into `overrideBonus` instead of `isWeapon` when logging expected DE value (`evNet`).
 
 ## v1.7.2 (2026)
 - **NEW — `Lock All` Material Price Snapshot (Neutral AH Protection):**

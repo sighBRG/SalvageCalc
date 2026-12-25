@@ -1199,8 +1199,9 @@ local clFrame = nil
 
 local WHATS_NEW_TEXT = table.concat({
     "|cffffd100v1.8.0 — Learned / Empirical EV Mode|r",
-    "• |cff40ff40Use Learned EV (/sc learned):|r Optionally feed your own recorded disenchant yields straight back into EV predictions (Main table, tooltips, Radar, Craft Shuffle & Buy Queue) once a bracket reaches your minimum sample size (default |cffffffff25 DEs|r).",
+    "• |cff40ff40Use Learned EV (/sc learned):|r Tracks your disenchant yields separately by |cffffffffQuality + Armor/Weapon + ilvl bracket|r so Armor & Weapons never mix, and feeds them back into EV predictions once a bracket reaches your minimum sample size (default |cffffffff25 DEs|r).",
     "• Active Learned EV brackets show a cyan |cff55ccff*|r and list your observed yields per DE on hover. Enable anytime in |cffffffffAppearance|r (/sc options) or with |cffffffff/sc learned|r.",
+    "• Fixed a Dashboard bug where Weapon |cffffffffevNet|r wasn't using the Weapon drop table when logging.",
     "",
     "|cffffd100v1.7.2 — Lock All Prices & g/s/c Overrides|r",
     "• |cff40ff40Lock All Button:|r Added |cffffffffLock All|r next to |cffffffffReset All|r in Material Prices to snapshot all current live Auctionator prices into locked overrides — perfect before visiting the Neutral AH!",

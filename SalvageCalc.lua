@@ -695,6 +695,9 @@ local function InitDB()
     if type(db.learnedEVMinSamples) ~= "number" or db.learnedEVMinSamples < 5 or db.learnedEVMinSamples > 500 then
         db.learnedEVMinSamples = DEFAULTS.learnedEVMinSamples
     end
+    if type(db.learnedStats) ~= "table" then
+        db.learnedStats = {}
+    end
     if type(db.deNonDisenchantable) ~= "table" then
         db.deNonDisenchantable = {}
     end
@@ -873,42 +876,32 @@ local function GetBracketForItemLevel(ilvl, includeLow)
     return nil
 end
 
-local function GetLearnedBracketEV(bracket)
-    if not db or not bracket or type(db.dailyStats) ~= "table" then
+local function GetLearnedBracketEV(bracket, isWeapon, quality)
+    if not db or not bracket or type(db.learnedStats) ~= "table" then
         return nil, 0, nil
     end
+    local q = (type(quality) == "number" and quality >= 2) and quality or 2
+    local kind = isWeapon and "weapon" or "armor"
     local label = string.format("%d-%d", bracket.minIlvl, bracket.maxIlvl)
-    local totalQty = 0
-    local matTotals = {}
-    for _, day in pairs(db.dailyStats) do
-        if type(day) == "table" and type(day.brackets) == "table" then
-            local b = day.brackets[label]
-            if type(b) == "table" and type(b.qty) == "number" and b.qty > 0 then
-                totalQty = totalQty + b.qty
-                if type(b.mats) == "table" then
-                    for mID, mQty in pairs(b.mats) do
-                        if type(mQty) == "number" and mQty > 0 then
-                            matTotals[mID] = (matTotals[mID] or 0) + mQty
-                        end
-                    end
-                end
-            end
-        end
-    end
+    local key = string.format("%d:%s:%s", q, kind, label)
+    local entry = db.learnedStats[key]
+    local totalQty = (type(entry) == "table" and type(entry.qty) == "number") and entry.qty or 0
     local minSamples = (type(db.learnedEVMinSamples) == "number" and db.learnedEVMinSamples) or 25
-    if totalQty < minSamples then
+    if totalQty < minSamples or type(entry) ~= "table" or type(entry.mats) ~= "table" then
         return nil, totalQty, nil
     end
     local gross = 0
     local avgs = {}
     local anyPrice = false
-    for mID, mQty in pairs(matTotals) do
-        local avg = mQty / totalQty
-        local price = GetEffectivePrice(mID)
-        avgs[mID] = { avg = avg, total = mQty, price = price }
-        if price and price > 0 then
-            gross = gross + avg * price
-            anyPrice = true
+    for mID, mQty in pairs(entry.mats) do
+        if type(mQty) == "number" and mQty > 0 then
+            local avg = mQty / totalQty
+            local price = GetEffectivePrice(mID)
+            avgs[mID] = { avg = avg, total = mQty, price = price }
+            if price and price > 0 then
+                gross = gross + avg * price
+                anyPrice = true
+            end
         end
     end
     if not anyPrice or gross <= 0 then
@@ -975,7 +968,7 @@ local function CalculateBracketValues(bracket, overrideBonus, isWeapon)
         hasAnyPrice = (priceDust > 0) or (priceEss > 0) or (hasShard and priceShard > 0)
         expectedGross = dustContrib + essContrib + shardContrib
         if useLearned then
-            local lGross, lCount, lAvgs = GetLearnedBracketEV(bracket)
+            local lGross, lCount, lAvgs = GetLearnedBracketEV(bracket, isWeapon, 2)
             learnedSamples = lCount or 0
             if lGross and lGross > 0 then
                 expectedGross = lGross
@@ -7668,6 +7661,7 @@ NS.ResetDEHistory = function(isLifetime)
         db.deHistory = { totalCount = 0, totalSpent = 0, mats = {}, log = {} }
         db.dailyStats = {}
         db.hourlyStats = {}
+        db.learnedStats = {}
         db.salesStats = { soldCount = 0, soldGold = 0, seenInvoices = {} }
         if deTrack.active then deTrack.active.lifetimeEntry = nil end
     end
@@ -7691,6 +7685,7 @@ end
 NS.Analytics = {
     session = { deCount = 0, buyCount = 0, spent = 0, lootNet = 0, evNet = 0, soldCount = 0, soldGold = 0, mats = {}, brackets = {} },
     lastDEBracket = nil,
+    lastDEBucket = nil,
     ResolveBracketLabel = function(ilvl, itemRef)
         if (not ilvl or ilvl <= 0) and itemRef then
             ilvl = SafeGetDetailedItemLevel(itemRef) or 0
@@ -7765,18 +7760,35 @@ NS.Analytics = {
             ilvl = SafeGetDetailedItemLevel(destroyedItem.link or destroyedItem.itemID) or 0
         end
         local isWeapon = false
+        local quality = 2
         if destroyedItem.link or destroyedItem.itemID then
-            local _, _, _, _, _, _, _, _, equipLoc, _, _, classID = SafeGetItemInfo(destroyedItem.link or destroyedItem.itemID)
+            local _, _, itemQ, _, _, _, _, _, equipLoc, _, _, classID = SafeGetItemInfo(destroyedItem.link or destroyedItem.itemID)
+            if type(itemQ) == "number" and itemQ >= 2 then
+                quality = itemQ
+            end
             isWeapon = (classID == 2) or (equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_2HWEAPON" or equipLoc == "INVTYPE_WEAPONMAINHAND" or equipLoc == "INVTYPE_WEAPONOFFHAND" or equipLoc == "INVTYPE_RANGED" or equipLoc == "INVTYPE_RANGEDRIGHT" or equipLoc == "INVTYPE_THROWN")
         end
         local bracket = GetBracketForItemLevel(ilvl, true)
         local label = bracket and (bracket.label or (bracket.minIlvl .. "-" .. bracket.maxIlvl)) or "Other"
+        local nowTs = (type(GetTime) == "function") and GetTime() or 0
         if label ~= "Other" then
-            NS.Analytics.lastDEBracket = { label = label, ts = (type(GetTime) == "function") and GetTime() or 0 }
+            NS.Analytics.lastDEBracket = { label = label, ts = nowTs }
+            local lKey = string.format("%d:%s:%s", quality, isWeapon and "weapon" or "armor", label)
+            NS.Analytics.lastDEBucket = { key = lKey, label = label, ts = nowTs }
+            if db then
+                if type(db.learnedStats) ~= "table" then db.learnedStats = {} end
+                local lb = db.learnedStats[lKey]
+                if type(lb) ~= "table" then
+                    lb = { qty = 0, mats = {} }
+                    db.learnedStats[lKey] = lb
+                end
+                if type(lb.mats) ~= "table" then lb.mats = {} end
+                lb.qty = (lb.qty or 0) + 1
+            end
         end
         local evNet = 0
         if bracket then
-            local calc = CalculateBracketValues(bracket, isWeapon)
+            local calc = CalculateBracketValues(bracket, nil, isWeapon)
             evNet = (calc and calc.breakEven) or 0
         end
         local s = NS.Analytics.session
@@ -7835,6 +7847,20 @@ NS.Analytics = {
         if dbB then
             dbB.lootNet = (dbB.lootNet or 0) + net
             dbB.mats[itemID] = (dbB.mats[itemID] or 0) + qty
+        end
+        local lbRef = NS.Analytics.lastDEBucket
+        if db and lbRef and lbRef.key and lbRef.label == label then
+            local now = (type(GetTime) == "function") and GetTime() or 0
+            if (now - (lbRef.ts or 0)) <= 4.0 then
+                if type(db.learnedStats) ~= "table" then db.learnedStats = {} end
+                local lb = db.learnedStats[lbRef.key]
+                if type(lb) ~= "table" then
+                    lb = { qty = 0, mats = {} }
+                    db.learnedStats[lbRef.key] = lb
+                end
+                if type(lb.mats) ~= "table" then lb.mats = {} end
+                lb.mats[itemID] = (lb.mats[itemID] or 0) + qty
+            end
         end
     end,
     ScanMailboxSales = function()
