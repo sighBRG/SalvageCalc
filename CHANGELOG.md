@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8.1 (2026)
+- **NEW — `View: Log / Grouped` Toggle in `DE Queue` (`Session` / `Lifetime`):**
+  - Added a **`View: Log` ↔ `View: Grouped`** button on the `Disenchanted Items` header inside **`Session`** and **`Lifetime`** tabs (saved in `SalvageCalcDB.deGroupHistory`, default `Log`).
+  - **`Grouped`** merges identical item names (e.g., `Nightscape Pants (x8)` / `Runecloth Belt (x12)`) sorted by count, showing total materials yielded and total net value, with hover tooltips displaying **Times DE'd**, **Total / Avg Net Value**, **Avg Cost & Total / Avg Profit**, and **Observed Avg Yield / DE** per material.
+
 ## v1.8.0 (2026)
 - **NEW — `Learned EV` (Per-Quality & Armor/Weapon Empirical Mode, `/sc learned`):**
   - Added a dedicated **`SalvageCalcDB.learnedStats`** tracker keyed separately by **`quality : armor/weapon : ilvl bracket`** (e.g., `2:armor:46-50`, `2:weapon:46-50`, `3:armor:56-60`) so Armor yields (Dust-heavy) and Weapon yields (Essence-heavy) **never contaminate each other**.

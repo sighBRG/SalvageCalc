@@ -9,7 +9,7 @@ BINDING_NAME_SALVAGECALC_TOGGLE_MAIN = "Toggle SalvageCalc"
 BINDING_NAME_SALVAGECALC_TOGGLE_BUYQUEUE = "Toggle Buy Queue"
 BINDING_NAME_SALVAGECALC_TOGGLE_DASHBOARD = "Toggle Dashboard"
 
-local ADDON_VERSION = "1.8.0"
+local ADDON_VERSION = "1.8.1"
 local SESSION_TARGET = 200
 local AH_CUT_MULTIPLIER = 0.95
 local DEFAULT_SALVAGER_BONUS = 0.5
@@ -697,6 +697,9 @@ local function InitDB()
     end
     if type(db.learnedStats) ~= "table" then
         db.learnedStats = {}
+    end
+    if type(db.deGroupHistory) ~= "boolean" then
+        db.deGroupHistory = false
     end
     if type(db.deNonDisenchantable) ~= "table" then
         db.deNonDisenchantable = {}
@@ -5224,10 +5227,67 @@ local function RefreshDEHistoryUI()
         end
     end
 
-    -- 2) Disenchanted Items chronological log (newest first)
+    -- 2) Disenchanted Items log (chronological OR grouped by item name)
+    local isGrouped = (db and db.deGroupHistory == true)
+    if deRefs.histLogHeader then
+        deRefs.histLogHeader:SetText(isGrouped and "Disenchanted Items (Grouped by Name)" or "Disenchanted Items (Newest First)")
+    end
+    if deRefs.histGroupBtn then
+        deRefs.histGroupBtn:SetText(isGrouped and "View: Grouped" or "View: Log")
+    end
+
+    local displayList = logList
+    if isGrouped then
+        local byName = {}
+        local grouped = {}
+        for _, entry in ipairs(logList) do
+            local key = entry.name or ("Item #" .. tostring(entry.itemID or "?"))
+            local g = byName[key]
+            if not g then
+                g = {
+                    isGrouped = true,
+                    name = key,
+                    link = entry.link,
+                    icon = entry.icon,
+                    ilvl = entry.ilvl,
+                    itemID = entry.itemID,
+                    count = 0,
+                    mats = {},
+                    totalNet = 0,
+                    pricedNet = 0,
+                    totalCost = 0,
+                    costCount = 0,
+                }
+                byName[key] = g
+                tinsert(grouped, g)
+            end
+            local entryNet = GetLogEntryNetValue(entry)
+            g.count = g.count + 1
+            g.totalNet = g.totalNet + entryNet
+            if entry.cost and entry.cost > 0 then
+                g.totalCost = g.totalCost + entry.cost
+                g.pricedNet = g.pricedNet + entryNet
+                g.costCount = g.costCount + 1
+            end
+            if type(entry.mats) == "table" then
+                for mID, mQty in pairs(entry.mats) do
+                    if type(mQty) == "number" and mQty > 0 then
+                        g.mats[mID] = (g.mats[mID] or 0) + mQty
+                    end
+                end
+            end
+        end
+        table.sort(grouped, function(a, b)
+            if a.count ~= b.count then return a.count > b.count end
+            if a.totalNet ~= b.totalNet then return a.totalNet > b.totalNet end
+            return (a.name or "") < (b.name or "")
+        end)
+        displayList = grouped
+    end
+
     local logRowH = 24
     local logChild = deRefs.histLogScrollChild
-    for i, entry in ipairs(logList) do
+    for i, entry in ipairs(displayList) do
         local row = deLogRowPool[i]
         if not row then
             row = CreateFrame("Frame", nil, logChild)
@@ -5293,14 +5353,46 @@ local function RefreshDEHistoryUI()
                     else
                         GameTooltip:SetText(self.entry.name or "Disenchanted Item", 0.2, 1.0, 0.2)
                     end
-                    local netValEntry = GetLogEntryNetValue(self.entry)
-                    GameTooltip:AddDoubleLine("Looted:",
-                        FormatLogMatsSummary(self.entry.mats, IsLogEntryPending(self.entry)), 0.4, 0.85, 1.0, 1, 1, 1)
-                    GameTooltip:AddDoubleLine("Net Value (-5%):", FormatMoney(netValEntry), 0.25, 1.0, 0.45, 1, 1, 1)
-                    if self.entry.cost and self.entry.cost > 0 then
-                        GameTooltip:AddDoubleLine("Bought for:", FormatMoney(self.entry.cost), 0.9, 0.9, 0.9, 1, 1, 1)
-                        GameTooltip:AddDoubleLine("Actual Profit:", FormatSignedMoney(netValEntry - self.entry.cost),
-                            1.0, 0.82, 0.0, 1, 1, 1)
+                    local e = self.entry
+                    if e.isGrouped then
+                        local avgNet = (e.count > 0) and math.floor(e.totalNet / e.count + 0.5) or 0
+                        GameTooltip:AddDoubleLine("Times DE'd:", tostring(e.count), 0.9, 0.9, 0.9, 1, 1, 1)
+                        GameTooltip:AddDoubleLine("Total Net (-5%):", FormatMoney(e.totalNet), 0.25, 1.0, 0.45, 1, 1, 1)
+                        GameTooltip:AddDoubleLine("Avg Net / DE:", FormatMoney(avgNet), 0.4, 0.85, 1.0, 1, 1, 1)
+                        if e.costCount and e.costCount > 0 then
+                            local avgCost = math.floor(e.totalCost / e.costCount + 0.5)
+                            local totalProf = (e.pricedNet or 0) - e.totalCost
+                            local avgProf = math.floor(totalProf / e.costCount + 0.5)
+                            local costLabel = (e.costCount < e.count)
+                                and string.format(" (%d/%d tracked):", e.costCount, e.count)
+                                or ":"
+                            GameTooltip:AddDoubleLine("Avg Bought Cost" .. costLabel, FormatMoney(avgCost), 0.9, 0.9, 0.9, 1, 1, 1)
+                            GameTooltip:AddDoubleLine("Total Profit" .. costLabel, FormatSignedMoney(totalProf), 1.0, 0.82, 0.0, 1, 1, 1)
+                            GameTooltip:AddDoubleLine("Avg Profit / DE:", FormatSignedMoney(avgProf), 1.0, 0.82, 0.0, 1, 1, 1)
+                        end
+                        local hasMat = false
+                        for mID, mQty in pairs(e.mats or {}) do
+                            if mQty and mQty > 0 then
+                                if not hasMat then
+                                    GameTooltip:AddLine(" ")
+                                    GameTooltip:AddLine("Observed Avg Yield / DE:", 1, 0.82, 0)
+                                    hasMat = true
+                                end
+                                local avg = (e.count > 0) and (mQty / e.count) or 0
+                                GameTooltip:AddDoubleLine("  " .. SafeGetItemName(mID),
+                                    string.format("%.2fx (total %d)", avg, mQty), 0.75, 0.88, 1.0, 1, 1, 1)
+                            end
+                        end
+                    else
+                        local netValEntry = GetLogEntryNetValue(e)
+                        GameTooltip:AddDoubleLine("Looted:",
+                            FormatLogMatsSummary(e.mats, IsLogEntryPending(e)), 0.4, 0.85, 1.0, 1, 1, 1)
+                        GameTooltip:AddDoubleLine("Net Value (-5%):", FormatMoney(netValEntry), 0.25, 1.0, 0.45, 1, 1, 1)
+                        if e.cost and e.cost > 0 then
+                            GameTooltip:AddDoubleLine("Bought for:", FormatMoney(e.cost), 0.9, 0.9, 0.9, 1, 1, 1)
+                            GameTooltip:AddDoubleLine("Actual Profit:", FormatSignedMoney(netValEntry - e.cost),
+                                1.0, 0.82, 0.0, 1, 1, 1)
+                        end
                     end
                     GameTooltip:Show()
                 end
@@ -5319,19 +5411,25 @@ local function RefreshDEHistoryUI()
         row:SetPoint("TOPLEFT", logChild, "TOPLEFT", 0, -(i - 1) * logRowH)
         row:SetPoint("TOPRIGHT", logChild, "TOPRIGHT", 0, -(i - 1) * logRowH)
         row.icon:SetTexture(entry.icon or FALLBACK_ICON)
-        local ilvlTag = (entry.ilvl and entry.ilvl > 0) and string.format(" (%d)", entry.ilvl) or ""
         row.itemText:SetTextColor(0.20, 1.00, 0.20)
-        row.itemText:SetText((entry.name or "Item") .. ilvlTag)
-        row.matsText:SetText("|cff88ccff" .. FormatLogMatsSummary(entry.mats, IsLogEntryPending(entry)) .. "|r")
-        row.valText:SetText(FormatMoney(GetLogEntryNetValue(entry)))
+        if entry.isGrouped then
+            row.itemText:SetText(string.format("%s |cffffd100(x%d)|r", entry.name or "Item", entry.count or 1))
+            row.matsText:SetText("|cff88ccff" .. FormatLogMatsSummary(entry.mats, false) .. "|r")
+            row.valText:SetText(FormatMoney(entry.totalNet or 0))
+        else
+            local ilvlTag = (entry.ilvl and entry.ilvl > 0) and string.format(" (%d)", entry.ilvl) or ""
+            row.itemText:SetText((entry.name or "Item") .. ilvlTag)
+            row.matsText:SetText("|cff88ccff" .. FormatLogMatsSummary(entry.mats, IsLogEntryPending(entry)) .. "|r")
+            row.valText:SetText(FormatMoney(GetLogEntryNetValue(entry)))
+        end
         row:Show()
     end
-    for i = #logList + 1, #deLogRowPool do
+    for i = #displayList + 1, #deLogRowPool do
         deLogRowPool[i]:Hide()
     end
-    logChild:SetHeight(math.max(1, #logList * logRowH))
+    logChild:SetHeight(math.max(1, #displayList * logRowH))
     if deRefs.histLogEmpty then
-        if #logList == 0 then
+        if #displayList == 0 then
             deRefs.histLogEmpty:Show()
         else
             deRefs.histLogEmpty:Hide()
@@ -6116,11 +6214,28 @@ local function CreateDEQueueFrame()
 
     -- Disenchanted Items Log Section
     local logHeader = historyPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    logHeader:SetPoint("TOPLEFT", matsBox, "BOTTOMLEFT", 2, -6)
+    logHeader:SetPoint("TOPLEFT", matsBox, "BOTTOMLEFT", 2, -8)
     logHeader:SetText("Disenchanted Items (Newest First)")
+    deRefs.histLogHeader = logHeader
+
+    local histGroupBtn = CreateFrame("Button", nil, historyPanel, "UIPanelButtonTemplate")
+    histGroupBtn:SetSize(96, 18)
+    histGroupBtn:SetPoint("TOPRIGHT", matsBox, "BOTTOMRIGHT", 0, -4)
+    histGroupBtn:SetText("View: Log")
+    histGroupBtn:SetScript("OnClick", function()
+        db.deGroupHistory = not (db.deGroupHistory == true)
+        RefreshDEHistoryUI()
+    end)
+    if type(NS.AttachTooltip) == "function" then
+        NS.AttachTooltip(histGroupBtn, "Toggle Log / Grouped View", {
+            "View: Log — Lists every individual disenchant event (newest first).",
+            "View: Grouped — Merges identical item names together to show total DE count, combined materials, total/avg value, and observed yield per DE on hover."
+        })
+    end
+    deRefs.histGroupBtn = histGroupBtn
 
     local logBox = CreateFrame("Frame", nil, historyPanel, BACKDROP_TEMPLATE)
-    logBox:SetPoint("TOPLEFT", logHeader, "BOTTOMLEFT", -2, -3)
+    logBox:SetPoint("TOPLEFT", logHeader, "BOTTOMLEFT", -2, -5)
     logBox:SetPoint("BOTTOMRIGHT", historyPanel, "BOTTOMRIGHT", -12, 12)
     ApplyBackdrop(logBox, 0.65, 0.30, 0.36, 0.48)
 
