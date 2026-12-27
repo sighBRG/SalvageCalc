@@ -2,6 +2,9 @@
     <Binding name="CLICK SalvageCalcDEActionBtn:LeftButton" header="SALVAGECALC" category="ADDONS">
         <!-- Disenchant Next item in DE Queue -->
     </Binding>
+    <Binding name="CLICK SalvageCalcBuyNextBtn:LeftButton" category="ADDONS">
+        <!-- Buy Next item in Buy Queue -->
+    </Binding>
     <Binding name="SALVAGECALC_TOGGLE_DEQUEUE" category="ADDONS">
         if SalvageCalc and SalvageCalc.ToggleDEQueue then
             SalvageCalc.ToggleDEQueue()

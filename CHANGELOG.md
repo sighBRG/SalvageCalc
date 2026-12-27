@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.8.4 (2026)
+- **NEW — TradeSkillMaster (TSM) Price Source Support:**
+  - Added optional `TradeSkillMaster` support via `TSM_API.GetCustomPriceValue` (`"i:" .. itemID`), listed in `OptionalDeps`, with automatic refresh on `ADDON_LOADED`.
+  - Added a **`Price Source`** selector in **`Appearance` (`/sc options`)** cycling **`Auto (Auctionator -> TSM)`** (default), **`Auctionator Only`**, **`TSM: DBMarket`**, and **`TSM: DBMinBuyout`**, with live `Auctionator` / `TradeSkillMaster` detection status on hover.
+  - All EV tables, tooltips, `Buy Queue`, `Dashboard`, `Bracket Radar`, and `Craft Shuffle` now automatically inherit the chosen price source (note: Auctionator's `Scan Mats` / `Search All` shopping-list buttons still require Auctionator).
+- **FIX — `ilvl Other (Qty 0)` on Fast / Laggy Disenchants:**
+  - Cached the exact target item snapshot (`deTrack.stagedTargetItem`) right when `UNIT_SPELLCAST_SENT` fires (before any bag removal occurs) and extracted `deTrack.FinalizeActive()`.
+  - Extended unresolved auto-close wait from `0.70s` to `2.20s` so delayed `BAG_UPDATE_DELAYED` events resolve naturally, and falls back to the verified `UNIT_SPELLCAST_SENT` target item before flushing to `"Other"` — preventing `Qty: 0` / missing `Spent` entries when chaining DEs rapidly.
+- **POLISH — Clean Keybinding Labels (`Options → Key Bindings`):**
+  - Shortened **`Disenchant Next (DE Queue)`** to **`Disenchant Next`** so all 6 SalvageCalc bindings fit without truncation under **Options → Key Bindings → AddOns → SalvageCalc**.
+
+## v1.8.3 (2026)
+- **NEW — `Buy Queue` Keybind (`Bind Key` + WoW Key Bindings):**
+  - Added a **`Bind Key`** button in **`Buy Queue`** (next to `Unhide`) matching `DE Queue`'s keybind UX: click to bind any key or `ALT`/`CTRL`/`SHIFT` combo directly to **`SalvageCalcBuyNextBtn`**, or press `ESC` while listening to clear it.
+  - Added native **`Buy Next (Buy Queue)`** binding in `Bindings.xml` under **Options → Key Bindings → AddOns → SalvageCalc**.
+  - Keeps full combat-lockdown safety (cannot rebind in combat, restores keyboard propagation if closed while listening) and shows the active keybind inside the **`Buy Next`** button tooltip.
+
 ## v1.8.2 (2026)
 - **FIX — Destroyed Item Detection (`Bag Sort` / `Slot Swap` Proof) & Missed Buy Costs:**
   - Replaced naive `bag:slot` diffing in `deTrack.Reconcile()` with **total `itemID` count diffing** across carried bags (`newCount < oldCount`), so moving, swapping, or auto-sorting items in bags can never be misidentified as the disenchanted item.

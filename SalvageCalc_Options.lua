@@ -3,7 +3,7 @@ ADDON_NAME = ADDON_NAME or "SalvageCalc"
 NS = NS or {}
 
 local OPT_WIDTH = 420
-local OPT_HEIGHT = 544
+local OPT_HEIGHT = 556
 
 local THEME_PRESETS = {
     { id = "arcane",    name = "Arcane Blue",    bgR = 0.06, bgG = 0.07, bgB = 0.10, borderR = 0.30, borderG = 0.36, borderB = 0.48 },
@@ -87,6 +87,16 @@ local function RefreshOptionsUI()
     end
     if optRefs.learnedMinBox and not optRefs.learnedMinBox:HasFocus() then
         optRefs.learnedMinBox:SetText(tostring(math.floor((db.learnedEVMinSamples or 25) + 0.5)))
+    end
+    if optRefs.priceSourceBtn then
+        local src = db.priceSource or "auto"
+        local labels = {
+            auto = "Auto (Auctionator -> TSM)",
+            auctionator = "Auctionator Only",
+            tsm_market = "TSM: DBMarket",
+            tsm_min = "TSM: DBMinBuyout",
+        }
+        optRefs.priceSourceBtn:SetText(labels[src] or labels.auto)
     end
 end
 
@@ -452,6 +462,51 @@ local function CreateOptionsFrame()
     end
     optRefs.learnedMinBox = learnedMinBox
 
+    -- Price Source Selector (Auto / Auctionator / TSM DBMarket / TSM DBMinBuyout)
+    local priceSrcLbl = optFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    priceSrcLbl:SetPoint("TOPLEFT", optFrame, "TOPLEFT", 18, -468)
+    priceSrcLbl:SetText("|cffffd100Price Source:|r")
+
+    local priceSrcOrder = { "auto", "auctionator", "tsm_market", "tsm_min" }
+    local priceSourceBtn = CreateFrame("Button", nil, optFrame, "UIPanelButtonTemplate")
+    priceSourceBtn:SetSize(200, 22)
+    priceSourceBtn:SetPoint("LEFT", priceSrcLbl, "RIGHT", 10, 0)
+    priceSourceBtn:SetText("Auto (Auctionator -> TSM)")
+    priceSourceBtn:SetScript("OnClick", function()
+        local db = GetAppearance()
+        local cur = db.priceSource or "auto"
+        local nextIdx = 1
+        for i, key in ipairs(priceSrcOrder) do
+            if key == cur then
+                nextIdx = (i % #priceSrcOrder) + 1
+                break
+            end
+        end
+        db.priceSource = priceSrcOrder[nextIdx]
+        if type(NS.RefreshLivePrices) == "function" then NS.RefreshLivePrices() end
+        if type(NS.RefreshMainUI) == "function" then NS.RefreshMainUI() end
+        if type(NS.OnTargetProfitChanged) == "function" then NS.OnTargetProfitChanged() end
+        if type(NS.RefreshDashboardUI) == "function" then NS.RefreshDashboardUI() end
+        if type(NS.UpdateCraftShuffleOverlay) == "function" then NS.UpdateCraftShuffleOverlay() end
+        RefreshOptionsUI()
+        NS.PrintMsg("Price Source set to: |cff55ccff" .. priceSourceBtn:GetText() .. "|r")
+    end)
+    priceSourceBtn:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        local aOk = (type(NS.HasAuctionatorAPI) == "function" and NS.HasAuctionatorAPI()) and "|cff40ff40Detected|r" or "|cff888888Missing|r"
+        local tOk = (type(NS.HasTSMAPI) == "function" and NS.HasTSMAPI()) and "|cff40ff40Detected|r" or "|cff888888Missing|r"
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Live Price Source", 1, 0.82, 0)
+        GameTooltip:AddLine("Click to cycle: Auto -> Auctionator Only -> TSM: DBMarket -> TSM: DBMinBuyout.", 1, 1, 1, true)
+        GameTooltip:AddLine("Auto uses Auctionator first and falls back to TSM DBMarket if missing.", 0.75, 0.88, 1.0, true)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddDoubleLine("Auctionator:", aOk, 0.9, 0.9, 0.9, 1, 1, 1)
+        GameTooltip:AddDoubleLine("TradeSkillMaster:", tOk, 0.9, 0.9, 0.9, 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    priceSourceBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    optRefs.priceSourceBtn = priceSourceBtn
+
     -- Reset to Default button
     local resetBtn = CreateFrame("Button", nil, optFrame, "UIPanelButtonTemplate")
     resetBtn:SetSize(114, 24)
@@ -521,7 +576,7 @@ local function CreateOptionsFrame()
     local OPT_WIDTH_SAFE = optFrame:GetWidth()
     if OPT_WIDTH_SAFE and OPT_WIDTH_SAFE < 420 then optFrame:SetWidth(420) end
     if type(NS.MakeWindowResizable) == "function" then
-        NS.MakeWindowResizable(optFrame, "options", 420, 524, 720, 660, nil)
+        NS.MakeWindowResizable(optFrame, "options", 420, 556, 720, 680, nil)
     end
     return optFrame
 end

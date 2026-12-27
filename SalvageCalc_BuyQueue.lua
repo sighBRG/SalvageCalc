@@ -2257,6 +2257,99 @@ local function CreateBuyQueueFrame()
     resetSkippedBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     buyRefs.resetSkippedBtn = resetSkippedBtn
 
+    local buyBindBtn = CreateFrame("Button", nil, ctrlPanel, "UIPanelButtonTemplate")
+    buyBindBtn:SetSize(92, 20)
+    buyBindBtn:SetPoint("RIGHT", resetSkippedBtn, "LEFT", -6, 0)
+    buyBindBtn:SetText("Bind Key")
+    buyRefs.bindBtn = buyBindBtn
+    buyRefs.UpdateBindButtonText = function()
+        if not buyRefs.bindBtn then return end
+        local key1 = GetBindingKey and GetBindingKey("CLICK SalvageCalcBuyNextBtn:LeftButton")
+        buyRefs.bindBtn:SetText(key1 and ("Key: " .. key1) or "Bind Key")
+    end
+    local function CancelBuyBindListening(btn)
+        if not btn then return end
+        btn.listening = false
+        btn:EnableKeyboard(false)
+        if btn.SetPropagateKeyboardInput then
+            btn:SetPropagateKeyboardInput(true)
+        end
+        buyRefs.UpdateBindButtonText()
+    end
+    buyBindBtn:SetScript("OnClick", function(self)
+        if NS.IsInCombat() then
+            NS.PrintMsg("Cannot change keybinds while in combat.")
+            return
+        end
+        if self.listening then
+            CancelBuyBindListening(self)
+        else
+            self.listening = true
+            self:SetText("Press key...")
+            self:EnableKeyboard(true)
+            if self.SetPropagateKeyboardInput then
+                self:SetPropagateKeyboardInput(false)
+            end
+        end
+    end)
+    buyBindBtn:SetScript("OnHide", function(self)
+        if self.listening then
+            CancelBuyBindListening(self)
+        end
+    end)
+    buyBindBtn:SetScript("OnKeyDown", function(self, key)
+        if not self.listening then return end
+        if key == "LSHIFT" or key == "RSHIFT" or key == "LCTRL" or key == "RCTRL" or key == "LALT" or key == "RALT" or key == "UNKNOWN" then
+            return
+        end
+        if NS.IsInCombat() then
+            CancelBuyBindListening(self)
+            NS.PrintMsg("Cannot change keybinds while in combat.")
+            return
+        end
+        self.listening = false
+        self:EnableKeyboard(false)
+        if self.SetPropagateKeyboardInput then
+            self:SetPropagateKeyboardInput(true)
+        end
+        if key == "ESCAPE" then
+            if GetBindingKey and SetBinding and SaveBindings and GetCurrentBindingSet then
+                local oldKey = GetBindingKey("CLICK SalvageCalcBuyNextBtn:LeftButton")
+                if oldKey then
+                    SetBinding(oldKey)
+                    SaveBindings(GetCurrentBindingSet())
+                end
+            end
+            buyRefs.UpdateBindButtonText()
+            return
+        end
+        local prefix = ""
+        if IsAltKeyDown and IsAltKeyDown() then prefix = prefix .. "ALT-" end
+        if IsControlKeyDown and IsControlKeyDown() then prefix = prefix .. "CTRL-" end
+        if IsShiftKeyDown and IsShiftKeyDown() then prefix = prefix .. "SHIFT-" end
+        local fullKey = prefix .. key
+        if GetBindingKey and SetBinding and SetBindingClick and SaveBindings and GetCurrentBindingSet then
+            local oldKey = GetBindingKey("CLICK SalvageCalcBuyNextBtn:LeftButton")
+            if oldKey then
+                SetBinding(oldKey)
+            end
+            SetBindingClick(fullKey, "SalvageCalcBuyNextBtn", "LeftButton")
+            SaveBindings(GetCurrentBindingSet())
+        end
+        buyRefs.UpdateBindButtonText()
+    end)
+    buyBindBtn:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Buy Next Keybind", 1, 0.82, 0)
+        GameTooltip:AddLine("Click, then press any key (or ALT/CTRL/SHIFT combo) to bind Buy Next.", 1, 1, 1, true)
+        GameTooltip:AddLine("Press ESC while listening to clear the keybind.", 0.75, 0.85, 1.0, true)
+        GameTooltip:AddLine("Also available under Options -> Key Bindings -> AddOns -> SalvageCalc.", 0.65, 0.65, 0.65, true)
+        GameTooltip:Show()
+    end)
+    buyBindBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    buyRefs.UpdateBindButtonText()
+
     -- Status Banner
     local statusText = buyFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     statusText:SetPoint("TOPLEFT", buyFrame, "TOPLEFT", 14, -162)
@@ -2346,6 +2439,10 @@ local function CreateBuyQueueFrame()
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Buy Next Deal (1 Hardware Event)", 1, 0.82, 0)
         GameTooltip:AddLine("Re-verifies auction price, target profit, gold reserve, and session cap before buying.", 1, 1, 1, true)
+        local key1 = GetBindingKey and GetBindingKey("CLICK SalvageCalcBuyNextBtn:LeftButton")
+        if key1 then
+            GameTooltip:AddLine("Keybind: " .. key1, 0.35, 1.0, 0.45)
+        end
         GameTooltip:Show()
     end)
     buyNextBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -2367,6 +2464,9 @@ local function CreateBuyQueueFrame()
     buyFrame:SetScript("OnShow", function()
         NS.RefreshLivePrices()
         RefreshBuyQueueUI()
+        if buyRefs.UpdateBindButtonText then
+            buyRefs.UpdateBindButtonText()
+        end
         if type(NS.ApplyAppearance) == "function" then
             NS.ApplyAppearance()
         end

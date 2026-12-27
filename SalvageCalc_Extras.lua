@@ -1198,6 +1198,14 @@ local CL_HEIGHT = 400
 local clFrame = nil
 
 local WHATS_NEW_TEXT = table.concat({
+    "|cffffd100v1.8.4 — TSM Price Source & Keybinding Polish|r",
+    "• |cff40ff40TradeSkillMaster (TSM) Prices:|r Added a |cffffffffPrice Source|r selector in |cffffffffAppearance|r (/sc options) cycling |cffffffffAuto (Auctionator -> TSM)|r, |cffffffffAuctionator Only|r, |cffffffffTSM: DBMarket|r, and |cffffffffTSM: DBMinBuyout|r — works with or without Auctionator!",
+    "• |cff40ff40FIX — 'ilvl Other (Qty 0)' on Fast DEs:|r Added pre-cast target item caching (|cffffffffUNIT_SPELLCAST_SENT|r) and extended unresolved wait before finalizing so rapid/laggy disenchants never fall into |cffffffffilvl Other|r with Qty 0!",
+    "• |cff40ff40Key Bindings:|r Shortened |cffffffffDisenchant Next (DE Queue)|r to |cffffffffDisenchant Next|r so all 6 SalvageCalc bindings fit cleanly without truncation under |cffffffffOptions -> Key Bindings -> AddOns -> SalvageCalc|r.",
+    "",
+    "|cffffd100v1.8.3 — Buy Queue Keybind|r",
+    "• |cff40ff40Buy Next Keybind:|r Added a |cffffffffBind Key|r button inside |cffffffffBuy Queue|r (next to Unhide) and a native WoW binding under |cffffffffKey Bindings -> AddOns -> SalvageCalc|r so you can buy deals with any key without toggling mouse-wheel Watch mode!",
+    "",
     "|cffffd100v1.8.2 — Accurate Bracket Attribution & Reset Sync|r",
     "• |cff40ff40FIX — Bag-Diff Gear Detection:|r Now matches destroyed items by total |cffffffffitemID|r count delta + target spell name + Weapon/Armor quality (immune to bag sorting/swapping), fixing wrong brackets and missed buy-cost matching in Dashboard!",
     "• |cff40ff40FIX — Profit by Bracket:|r Loot is now buffered until the exact disenchanted item is resolved from bags instead of guessing the top item in DE Queue, keeping loot, spent cost, and Learned EV in the exact right bracket.",

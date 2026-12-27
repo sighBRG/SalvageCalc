@@ -3,13 +3,14 @@ ADDON_NAME = ADDON_NAME or "SalvageCalc"
 NS = NS or {}
 
 BINDING_HEADER_SALVAGECALC = "SalvageCalc"
-_G["BINDING_NAME_CLICK SalvageCalcDEActionBtn:LeftButton"] = "Disenchant Next (DE Queue)"
+_G["BINDING_NAME_CLICK SalvageCalcDEActionBtn:LeftButton"] = "Disenchant Next"
+_G["BINDING_NAME_CLICK SalvageCalcBuyNextBtn:LeftButton"] = "Buy Next (Buy Queue)"
 BINDING_NAME_SALVAGECALC_TOGGLE_DEQUEUE = "Toggle DE Queue"
 BINDING_NAME_SALVAGECALC_TOGGLE_MAIN = "Toggle SalvageCalc"
 BINDING_NAME_SALVAGECALC_TOGGLE_BUYQUEUE = "Toggle Buy Queue"
 BINDING_NAME_SALVAGECALC_TOGGLE_DASHBOARD = "Toggle Dashboard"
 
-local ADDON_VERSION = "1.8.2"
+local ADDON_VERSION = "1.8.4"
 local SESSION_TARGET = 200
 local AH_CUT_MULTIPLIER = 0.95
 local DEFAULT_SALVAGER_BONUS = 0.5
@@ -608,6 +609,10 @@ local function HasAuctionatorAPI()
     return type(Auctionator) == "table" and type(Auctionator.API) == "table" and type(Auctionator.API.v1) == "table"
 end
 
+local function HasTSMAPI()
+    return type(TSM_API) == "table" and type(TSM_API.GetCustomPriceValue) == "function"
+end
+
 local function FormatMoney(copper)
     copper = math.floor((tonumber(copper) or 0) + 0.5)
     if copper < 0 then
@@ -795,6 +800,9 @@ local function InitDB()
     if type(ap.borderStyle) ~= "string" then ap.borderStyle = "classic" end
     if type(ap.fontScale) ~= "number" then ap.fontScale = 1.0 end
     if type(db.deSortMode) ~= "string" then db.deSortMode = "ilvl" end
+    if db.priceSource ~= "auto" and db.priceSource ~= "auctionator" and db.priceSource ~= "tsm_market" and db.priceSource ~= "tsm_min" then
+        db.priceSource = "auto"
+    end
     if type(db.windowSizes) ~= "table" then db.windowSizes = {} end
 end
 
@@ -808,12 +816,36 @@ local function QueryAuctionatorPrice(itemID)
     return nil
 end
 
+local function QueryTSMPrice(itemID, tsmSource)
+    if not itemID or not HasTSMAPI() then
+        return nil
+    end
+    local itemString = "i:" .. tostring(itemID)
+    local ok, price = pcall(TSM_API.GetCustomPriceValue, tsmSource or "DBMarket", itemString)
+    if ok and type(price) == "number" and price > 0 then
+        return math.floor(price + 0.5)
+    end
+    return nil
+end
+
+local function QueryLivePrice(itemID)
+    local mode = (db and db.priceSource) or "auto"
+    if mode == "auctionator" then
+        return QueryAuctionatorPrice(itemID)
+    elseif mode == "tsm_market" then
+        return QueryTSMPrice(itemID, "DBMarket")
+    elseif mode == "tsm_min" then
+        return QueryTSMPrice(itemID, "DBMinBuyout")
+    end
+    return QueryAuctionatorPrice(itemID) or QueryTSMPrice(itemID, "DBMarket")
+end
+
 local function RefreshLivePrices()
     for _, mat in ipairs(MATERIALS) do
-        livePrices[mat.id] = QueryAuctionatorPrice(mat.id)
+        livePrices[mat.id] = QueryLivePrice(mat.id)
     end
     for _, mat in ipairs(EXTRA_TOOLTIP_MATERIALS) do
-        livePrices[mat.id] = QueryAuctionatorPrice(mat.id)
+        livePrices[mat.id] = QueryLivePrice(mat.id)
     end
 end
 
@@ -827,7 +859,7 @@ local function GetEffectivePrice(itemID)
     end
     local live = livePrices[itemID]
     if live == nil then
-        live = QueryAuctionatorPrice(itemID)
+        live = QueryLivePrice(itemID)
         if live then
             livePrices[itemID] = live
         end
@@ -4401,6 +4433,86 @@ deTrack.FlushPendingLoot = function(active, fallbackLabel)
     active.pendingLoot = {}
 end
 
+deTrack.ApplyDestroyedItem = function(active, destroyedItem, nowGear)
+    if not active or not destroyedItem or active.gearResolved then
+        return
+    end
+    local function ApplyItemInfo(entry)
+        if not entry then
+            return
+        end
+        entry.itemID = destroyedItem.itemID
+        entry.link = destroyedItem.link
+        entry.name = destroyedItem.name
+        entry.icon = destroyedItem.icon
+        entry.ilvl = destroyedItem.ilvl
+    end
+    ApplyItemInfo(active.sessionEntry)
+    ApplyItemInfo(active.lifetimeEntry)
+    active.gearResolved = true
+
+    if NS.Analytics and NS.Analytics.RecordDEGear then
+        local brLabel = NS.Analytics.RecordDEGear(active, destroyedItem)
+        active.bracketLabel = brLabel
+    end
+    deTrack.FlushPendingLoot(active, active.bracketLabel or "Other")
+
+    if not active.costMatched and destroyedItem.itemID then
+        active.costMatched = true
+        local paid = ConsumeBoughtItemCost(destroyedItem.itemID)
+        if paid and paid > 0 then
+            if active.sessionEntry then
+                active.sessionEntry.cost = paid
+            end
+            if active.lifetimeEntry then
+                active.lifetimeEntry.cost = paid
+            end
+            deSessionSpent = deSessionSpent + paid
+            if db and db.deHistory then
+                db.deHistory.totalSpent = (db.deHistory.totalSpent or 0) + paid
+            end
+            if NS.Analytics and NS.Analytics.RecordDESpent then
+                NS.Analytics.RecordDESpent(active.bracketLabel, paid)
+            end
+        end
+    end
+    if deTrack.stagedGear and nowGear then
+        deTrack.stagedGear = nowGear
+    end
+end
+
+deTrack.FinalizeActive = function()
+    local active = deTrack.active
+    if not active then
+        return
+    end
+    if not active.gearResolved then
+        local hintItem = active.targetItem
+        if not hintItem and active.targetHint and active.targetHint ~= "" and active.preGearSnapshot then
+            for _, oldSlot in pairs(active.preGearSnapshot) do
+                if oldSlot.itemID and not MATERIAL_BY_ID[oldSlot.itemID] and oldSlot.name == active.targetHint then
+                    if oldSlot.classID == 2 or oldSlot.classID == 4 or oldSlot.quality == 2 or oldSlot.quality == 3 or oldSlot.quality == 4 then
+                        hintItem = oldSlot
+                        break
+                    end
+                    hintItem = hintItem or oldSlot
+                end
+            end
+        end
+        if hintItem then
+            deTrack.ApplyDestroyedItem(active, hintItem, nil)
+        else
+            deTrack.FlushPendingLoot(active, "Other")
+        end
+    else
+        deTrack.FlushPendingLoot(active, active.bracketLabel or "Other")
+    end
+    deTrack.active = nil
+    if RefreshActiveDETab then
+        RefreshActiveDETab()
+    end
+end
+
 deTrack.ScheduleCheck = function(castID, delaySec, tryClose)
     if not (C_Timer and type(C_Timer.After) == "function") then
         return
@@ -4413,12 +4525,9 @@ deTrack.ScheduleCheck = function(castID, delaySec, tryClose)
         if tryClose and deTrack.active and deTrack.active.id == castID then
             if not deTrack.active.lootWindowOpen and deTrack.HasRecordedMats(deTrack.active) then
                 local now = (type(GetTime) == "function") and GetTime() or 0
-                if (now - (deTrack.active.lastLootTime or 0)) >= 0.70 then
-                    deTrack.FlushPendingLoot(deTrack.active, "Other")
-                    deTrack.active = nil
-                    if RefreshActiveDETab then
-                        RefreshActiveDETab()
-                    end
+                local waitSec = deTrack.active.gearResolved and 0.70 or 2.20
+                if (now - (deTrack.active.lastLootTime or 0)) >= waitSec then
+                    deTrack.FinalizeActive()
                 end
             end
         end
@@ -4434,11 +4543,7 @@ deTrack.Reconcile = function()
     local now = (type(GetTime) == "function") and GetTime() or 0
     local maxWindow = active.lootWindowOpen and 30.0 or 12.0
     if (now - active.startTime) > maxWindow then
-        deTrack.FlushPendingLoot(active, "Other")
-        deTrack.active = nil
-        if RefreshActiveDETab then
-            RefreshActiveDETab()
-        end
+        deTrack.FinalizeActive()
         return false
     end
 
@@ -4479,48 +4584,7 @@ deTrack.Reconcile = function()
             end
         end
         if destroyedItem then
-            local function ApplyItemInfo(entry)
-                if not entry then
-                    return
-                end
-                entry.itemID = destroyedItem.itemID
-                entry.link = destroyedItem.link
-                entry.name = destroyedItem.name
-                entry.icon = destroyedItem.icon
-                entry.ilvl = destroyedItem.ilvl
-            end
-            ApplyItemInfo(active.sessionEntry)
-            ApplyItemInfo(active.lifetimeEntry)
-            active.gearResolved = true
-
-            if NS.Analytics and NS.Analytics.RecordDEGear then
-                local brLabel = NS.Analytics.RecordDEGear(active, destroyedItem)
-                active.bracketLabel = brLabel
-            end
-            deTrack.FlushPendingLoot(active, active.bracketLabel or "Other")
-
-            if not active.costMatched and destroyedItem.itemID then
-                active.costMatched = true
-                local paid = ConsumeBoughtItemCost(destroyedItem.itemID)
-                if paid and paid > 0 then
-                    if active.sessionEntry then
-                        active.sessionEntry.cost = paid
-                    end
-                    if active.lifetimeEntry then
-                        active.lifetimeEntry.cost = paid
-                    end
-                    deSessionSpent = deSessionSpent + paid
-                    if db and db.deHistory then
-                        db.deHistory.totalSpent = (db.deHistory.totalSpent or 0) + paid
-                    end
-                    if NS.Analytics and NS.Analytics.RecordDESpent then
-                        NS.Analytics.RecordDESpent(active.bracketLabel, paid)
-                    end
-                end
-            end
-            if deTrack.stagedGear then
-                deTrack.stagedGear = nowGear
-            end
+            deTrack.ApplyDestroyedItem(active, destroyedItem, nowGear)
         end
     end
 
@@ -4625,8 +4689,7 @@ deTrack.StagePreCast = function(targetName)
     if deTrack.active then
         deTrack.Reconcile()
         if deTrack.active and deTrack.HasRecordedMats(deTrack.active) and not deTrack.active.lootWindowOpen then
-            deTrack.FlushPendingLoot(deTrack.active, "Other")
-            deTrack.active = nil
+            deTrack.FinalizeActive()
         end
     end
     local snap = SnapshotEnchantingMatCounts()
@@ -4642,6 +4705,16 @@ deTrack.StagePreCast = function(targetName)
     deTrack.stagedGear = SnapshotBagGearSlots()
     if type(targetName) == "string" and targetName ~= "" then
         deTrack.stagedTargetName = targetName
+        deTrack.stagedTargetItem = nil
+        for _, slotInfo in pairs(deTrack.stagedGear) do
+            if slotInfo.itemID and not MATERIAL_BY_ID[slotInfo.itemID] and slotInfo.name == targetName then
+                if slotInfo.classID == 2 or slotInfo.classID == 4 or slotInfo.quality == 2 or slotInfo.quality == 3 or slotInfo.quality == 4 then
+                    deTrack.stagedTargetItem = slotInfo
+                    break
+                end
+                deTrack.stagedTargetItem = deTrack.stagedTargetItem or slotInfo
+            end
+        end
     end
 end
 
@@ -7240,6 +7313,11 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         if mainFrame and mainFrame:IsShown() then
                 RefreshAllUI()
             end
+        elseif arg1 == "TradeSkillMaster" then
+            RefreshLivePrices()
+            if mainFrame and mainFrame:IsShown() then
+                RefreshAllUI()
+            end
         elseif arg1 == "Blizzard_AuctionHouseUI" or arg1 == "Blizzard_AuctionUI" then
             EnsureAuctionHouseButton()
         end
@@ -7475,8 +7553,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             end
             if deTrack.active then
                 deTrack.Reconcile()
-                deTrack.FlushPendingLoot(deTrack.active, "Other")
-                deTrack.active = nil
+                deTrack.FinalizeActive()
             end
 
             local preMats = deTrack.stagedMats
@@ -7493,9 +7570,11 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             end
             local preGear = deTrack.stagedGear or SnapshotBagGearSlots()
             local targetHint = deTrack.stagedTargetName
+            local targetItem = deTrack.stagedTargetItem
             deTrack.stagedMats = nil
             deTrack.stagedGear = nil
             deTrack.stagedTargetName = nil
+            deTrack.stagedTargetItem = nil
 
             deSessionCount = deSessionCount + 1
             db.deHistory.totalCount = (db.deHistory.totalCount or 0) + 1
@@ -7546,6 +7625,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
                 lootWindowOpen = false,
                 bracketLabel = nil,
                 targetHint = targetHint,
+                targetItem = targetItem,
                 pendingLoot = {},
                 preMatSnapshot = preMats,
                 preGearSnapshot = preGear,
@@ -7700,6 +7780,8 @@ NS.GetSessionCounts = function()
     local mail = (db and db.cachedMailCount) or 0
     return currentBagCount, mail, currentBagCount + mail
 end
+NS.HasAuctionatorAPI = HasAuctionatorAPI
+NS.HasTSMAPI = HasTSMAPI
 NS.RefreshLivePrices = RefreshLivePrices
 NS.RefreshMainUI = RefreshAllUI
 NS.RefreshDEQueueUI = RefreshDEQueueUI
